@@ -5,9 +5,10 @@ import { useCart } from '../context/CartContext';
 import api from '../services/api';
 import { cargarWompiScript, abrirCheckoutWompi, cop } from '../utils/wompi';
 import BandaTitulo from '../components/ui/BandaTitulo';
+import { useSite } from '../context/SiteContext';
+import { calcularEnvio } from '../utils/envio';
 
 const DEPARTAMENTOS = ['Amazonas','Antioquia','Arauca','Atlántico','Bogotá D.C.','Bolívar','Boyacá','Caldas','Caquetá','Casanare','Cauca','Cesar','Chocó','Córdoba','Cundinamarca','Guainía','Guaviare','Huila','La Guajira','Magdalena','Meta','Nariño','Norte de Santander','Putumayo','Quindío','Risaralda','San Andrés y Providencia','Santander','Sucre','Tolima','Valle del Cauca','Vaupés','Vichada'];
-const ENVIO_GRATIS = 150000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const Campo = ({ label, error, children }) => (
@@ -22,6 +23,7 @@ const inp = 'w-full px-4 py-3 border border-crema-300 bg-white text-lg text-verd
 export default function Checkout() {
   const { items, total, notas, setNotas, limpiar, refrescar } = useCart();
   const navigate = useNavigate();
+  const { envio: reglasEnvio } = useSite();
   const [f, setF] = useState({ nombre: '', email: '', telefono: '', direccion: '', ciudad: '', departamento: '' });
   const [errores, setErrores] = useState({});
   const [cupon, setCupon] = useState('');
@@ -36,7 +38,7 @@ export default function Checkout() {
   }, []);
 
   const set = (k, v) => { setF(x => ({ ...x, [k]: v })); setErrores(e => ({ ...e, [k]: '' })); setError(''); };
-  const envio = total >= ENVIO_GRATIS ? 0 : 10000;
+  const envio = calcularEnvio(reglasEnvio, total).costo;
   const descuento = cuponOk?.descuento || 0;
   const totalFinal = Math.max(total + envio - descuento, 0);
 
@@ -75,6 +77,7 @@ export default function Checkout() {
         suscribir_newsletter: suscribir,
       });
       if (!scriptListo || !window.WidgetCheckout) throw new Error('La pasarela de pagos no cargó. Recarga la página.');
+      if (!data.publicKey || !data.signature) throw new Error('La pasarela de pagos no está configurada todavía (faltan las llaves de Wompi en el servidor).');
       abrirCheckoutWompi(data, f, (tx) => {
         setEnviando(false);
         if (!tx) return;
@@ -87,7 +90,10 @@ export default function Checkout() {
       });
     } catch (err) {
       setEnviando(false);
-      setError(err.response?.data?.mensaje || err.message || 'No se pudo procesar el pedido');
+      console.error('Error al iniciar el pago:', err);
+      // El widget de Wompi a veces lanza errores sin mensaje: se explica en vez de mostrar algo genérico
+      setError(err.response?.data?.mensaje || err.message || (typeof err === 'string' ? err : '')
+        || 'No se pudo abrir la pasarela de pagos. Intenta de nuevo o escríbenos por WhatsApp.');
       refrescar();
     }
   };

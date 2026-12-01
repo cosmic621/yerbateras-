@@ -43,4 +43,7 @@ const verificarFirmaEvento = (event) => {
   return checksumCalculado.toUpperCase() === signature.checksum.toUpperCase();
 };
 
-module.exports = { generarReferencia, generarReferenciaCita, generarReferenciaTaller, firmarIntegridad, verificarFirmaEvento };
+// ¿Están las llaves necesarias para cobrar? (publica para abrir el widget, integridad para firmar)
+const wompiConfigurado = () => Boolean(process.env.WOMPI_PUBLIC_KEY && process.env.WOMPI_INTEGRITY_KEY);
+
+module.exports = { wompiConfigurado, generarReferencia, generarReferenciaCita, generarReferenciaTaller, firmarIntegridad, verificarFirmaEvento };

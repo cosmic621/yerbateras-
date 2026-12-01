@@ -1,5 +1,50 @@
 # Cambios de esta versión
 
+## Versión 6 — carrusel, secciones, envíos, vista previa, botiquín y masajes
+
+**Para ponerlo en marcha**
+1. Sube los cambios (`git push`) y vuelve a desplegar **backend y frontend**.
+2. Base de datos: el backend aplica solo `backend/sql/mejoras-v6.sql` al arrancar (es seguro repetirlo). Si prefieres hacerlo a mano:
+   `psql "$DATABASE_URL" -f backend/sql/mejoras-v6.sql`. Para que no lo aplique solo: `AUTO_MIGRAR=false`.
+3. No hay variables de entorno obligatorias nuevas ni dependencias nuevas.
+
+**1. Carrusel: encuadre antes de subir** (Admin → Carrusel)
+- Al elegir la imagen aparecen dos marcos (computador y celular). Se **arrastra** la imagen dentro del marco, se puede **acercar**
+  y existe la opción **“Mostrar la imagen completa, sin recortar”** (útil si la imagen trae texto).
+- El encuadre se guarda por imagen (`pos_x`, `pos_y`, `zoom`, `ajuste`) y se puede editar después con el lápiz sin volver a subir la foto.
+- En celular el carrusel ahora tiene proporción ≈ 4:5 (antes se recortaba mucho más).
+
+**2. Secciones y temporadas editables** (Admin → Secciones y temporadas)
+- Lápiz en cada fila: cambia nombre, texto corto y orden. La “clave” interna no cambia, así no se pierde nada enlazado.
+
+**3. Envío gratis** (Admin → Envíos, nuevo)
+- Activar/desactivar, “en todas las compras” o “desde un monto”, fecha límite opcional y costo del envío.
+- El servidor es quien calcula al cobrar (nadie puede alterarlo desde el navegador). Por defecto queda igual que antes ($150.000 / $10.000).
+
+**4. Vista previa de productos**
+- **Causa de la pantalla en blanco**: la ficha del producto llamaba a una función que no existía (`setPuedeResenar`) y React se rompía. Corregido.
+- Nuevo botón **Vista previa** en cada tarjeta (ventana emergente con fotos, precio, cantidad y “Agregar al carrito”).
+- Red de seguridad: si una página falla, ahora se muestra un aviso con “Recargar / Ir a la tienda” en vez de pantalla en blanco.
+
+**5. Botiquín (“Arma tu kit”) con interruptor**
+- Interruptor en Admin → Botiquín (es la misma sección de “Secciones y temporadas”). Apagado = no aparece en el menú, la tienda ni como ventana.
+- Corregido: con el botiquín apagado, entrar a `/botiquin` dejaba la página sin poder desplazarse.
+
+**6. Masajes: horario propio y cupos por masaje** (Admin → Citas / masajes)
+- Cada masaje se **habilita/deshabilita** con un interruptor (sin perder su configuración).
+- **Horario propio** por masaje (varias franjas por día) o el horario general; **cupos por semana** (lunes a domingo) y **por día**.
+- Cliente: ve el horario de cada masaje y avisos claros (“no se atiende ese día”, “ya no quedan cupos esta semana”, “quedan N cupos”).
+- Pestaña **Resumen semanal**: cruza masaje × día × franjas × citas × cupos usados.
+- Los cupos y el choque de horarios se revisan con un candado en la base de datos: dos personas reservando a la vez no pueden pasarse del cupo ni tomar la misma hora. También se respetan al reprogramar.
+
+**CORS más flexible (error “blocked by CORS policy”)**
+- `CLIENT_URL` ahora acepta varios dominios separados por coma y se ignora la “/” final (en Render conviene poner, por ejemplo,
+  `https://yerbateras.vercel.app`). En desarrollo se acepta cualquier puerto de `localhost` (Vite pasa a 5174 si el 5173 está ocupado).
+
+**Pagos: aviso claro si falta configurar Wompi**
+- Si faltan `WOMPI_PUBLIC_KEY` / `WOMPI_INTEGRITY_KEY` en el servidor, el pedido o la cita ya no se crean a medias: se muestra
+  “La pasarela de pagos no está configurada todavía” y queda el aviso en los logs. Antes aparecía solo “No se pudo procesar el pedido”.
+
 ## Primeros pasos (para empezar a cargar productos)
 1. Crear tu usuario administrador: `cd backend && node scripts/crear-admin.js correo@ejemplo.com "Tu Nombre" "UnaContraseñaLarga"`
 2. Entrar a `/admin` con ese correo y contraseña.

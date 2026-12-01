@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Package, ShoppingBag, Users, BarChart3, LogOut, Menu, X, ExternalLink, Calendar, Tag, MessageSquare, Ticket, Heart, GitBranch, ToggleRight, GraduationCap, CalendarDays, Images, Star } from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingBag, Users, BarChart3, LogOut, Menu, X, ExternalLink, Calendar, Tag, MessageSquare, Ticket, Heart, GitBranch, ToggleRight, GraduationCap, CalendarDays, Images, Star, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -14,6 +14,7 @@ const links = [
   { to: '/admin/botiquin',     icon: GitBranch,       label: 'Botiquín'          },
   { to: '/admin/inventario',   icon: BarChart3,        label: 'Inventario'       },
   { to: '/admin/pedidos',      icon: ShoppingBag,      label: 'Pedidos'          },
+  { to: '/admin/envios',       icon: Truck,            label: 'Envíos'           },
   { to: '/admin/citas',        icon: Calendar,         label: 'Citas / masajes'  },
   { to: '/admin/talleres',     icon: GraduationCap,    label: 'Talleres'         },
   { to: '/admin/eventos',      icon: CalendarDays,     label: 'Eventos'          },

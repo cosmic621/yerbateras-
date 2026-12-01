@@ -1,6 +1,7 @@
 const pool = require('../config/db');
 const { enviarConfirmacionPedido } = require('../config/email');
-const { generarReferencia, firmarIntegridad, verificarFirmaEvento } = require('../config/wompi');
+const { generarReferencia, firmarIntegridad, verificarFirmaEvento, wompiConfigurado } = require('../config/wompi');
+const { leerReglasEnvio, calcularEnvio } = require('../config/envio');
 const { validarCuponInterno } = require('./cupones.controller');
 const { normalizarItems, cargarLineas } = require('./carrito.controller');
 const { confirmarPagoCita, cancelarPagoCita } = require('./citas.controller');
@@ -29,6 +30,12 @@ const crearPedido = async (req, res) => {
     return res.status(400).json({ ok: false, mensaje: 'Completa la dirección de envío' });
   }
 
+  // Si faltan las llaves de Wompi no se crea el pedido: se avisa claro en vez de fallar al abrir el pago.
+  if (!wompiConfigurado()) {
+    console.error('Wompi sin configurar: faltan WOMPI_PUBLIC_KEY y/o WOMPI_INTEGRITY_KEY en las variables de entorno.');
+    return res.status(503).json({ ok: false, mensaje: 'La pasarela de pagos no está configurada todavía. Escríbenos por WhatsApp para completar tu pedido.' });
+  }
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -40,7 +47,7 @@ const crearPedido = async (req, res) => {
     }
 
     const subtotal = lineas.reduce((s, l) => s + l.cantidad * l.precio, 0);
-    const costo_envio = subtotal >= 150000 ? 0 : 10000;
+    const costo_envio = calcularEnvio(await leerReglasEnvio(client), subtotal).costo;
 
     let descuento = 0; let cupon_id = null;
     if (codigo_cupon) {

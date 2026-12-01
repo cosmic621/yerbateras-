@@ -3,11 +3,13 @@ import { X, Trash2, Plus, Minus, Leaf } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { cop } from '../../utils/wompi';
-
-const ENVIO_GRATIS = 150000;
+import { useSite } from '../../context/SiteContext';
+import { calcularEnvio } from '../../utils/envio';
 
 export default function CartDrawer() {
   const { items, total, abierto, setAbierto, actualizar, eliminar, refrescar } = useCart();
+  const { envio: reglas } = useSite();
+  const envio = calcularEnvio(reglas, total);
 
   useEffect(() => { if (abierto) refrescar(); /* precios y stock al día */ // eslint-disable-next-line
   }, [abierto]);
@@ -58,7 +60,9 @@ export default function CartDrawer() {
           <div className="border-t border-crema-200 px-6 py-5">
             <div className="flex justify-between text-xl text-verde-900"><span>Subtotal</span><span>{cop(total)}</span></div>
             <p className="text-sm text-verde-600 mt-1 mb-4">
-              {total >= ENVIO_GRATIS ? 'Tu envío es gratis.' : `Te faltan ${cop(ENVIO_GRATIS - total)} para el envío gratis.`}
+              {envio.gratis ? 'Tu envío es gratis.'
+                : reglas?.gratis_vigente ? `Te faltan ${cop(envio.falta)} para el envío gratis.`
+                : `El envío se calcula al pagar (${cop(envio.costo)}).`}
             </p>
             <Link to="/checkout" onClick={() => setAbierto(false)} className="btn-primary w-full">Ir a pagar</Link>
           </div>

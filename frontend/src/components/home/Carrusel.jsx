@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import ImagenEncuadrada from '../ui/ImagenEncuadrada';
 
 const INTERVALO = 6000;
 
@@ -22,16 +23,17 @@ export default function Carrusel({ slides }) {
 
   if (!n) return null;
 
+  // Alto: en celular proporcional al ancho (≈ 4:5); en computador el de siempre.
   return (
     <section aria-roledescription="carrusel" aria-label="Destacados"
-      className="relative overflow-hidden bg-verde-900 h-[56vh] min-h-[360px] max-h-[620px]"
+      className="relative overflow-hidden bg-verde-900 h-[min(125vw,560px)] md:h-[56vh] md:min-h-[360px] md:max-h-[620px]"
       onMouseEnter={() => setPausa(true)} onMouseLeave={() => setPausa(false)}
       onFocus={() => setPausa(true)} onBlur={() => setPausa(false)}
       onTouchStart={e => { toque.current = e.touches[0].clientX; }}
       onTouchEnd={e => { if (toque.current == null) return; const d = e.changedTouches[0].clientX - toque.current; if (Math.abs(d) > 50) ir(d < 0 ? 1 : -1); toque.current = null; }}>
       {slides.map((s, k) => (
         <div key={s.id} aria-hidden={k !== i} className={`absolute inset-0 transition-opacity duration-700 ${k === i ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-          <img src={s.imagen_url} alt={s.titulo || ''} className="w-full h-full object-cover" loading={k === 0 ? 'eager' : 'lazy'} />
+          <ImagenEncuadrada src={s.imagen_url} x={s.pos_x} y={s.pos_y} zoom={s.zoom} ajuste={s.ajuste} alt={s.titulo || ''} eager={k === 0} />
           <div className="absolute inset-0 bg-gradient-to-t from-verde-900/70 via-verde-900/20 to-transparent" />
           {(s.titulo || s.subtitulo || s.boton_texto) && (
             <div className="absolute inset-x-0 bottom-0 px-6 pb-14 md:pb-16 text-center text-white">

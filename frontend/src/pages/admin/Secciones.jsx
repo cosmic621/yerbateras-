@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Sparkles } from 'lucide-react';
+import { Plus, Trash2, Sparkles, Pencil } from 'lucide-react';
 import AdminSidebar from '../../components/admin/AdminSidebar';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
@@ -11,7 +11,7 @@ const Switch = ({ on, onChange }) => (
   </button>
 );
 
-const Fila = ({ s, onToggle, onDelete }) => (
+const Fila = ({ s, onToggle, onDelete, onEdit }) => (
   <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', background: 'white', border: '1px solid #ebe7dc', marginBottom: 8 }}>
     <Switch on={s.activa} onChange={() => onToggle(s)} />
     <div style={{ flex: 1, minWidth: 0 }}>
@@ -21,6 +21,7 @@ const Fila = ({ s, onToggle, onDelete }) => (
       </p>
     </div>
     <span style={{ fontFamily: 'var(--font-marca)', fontSize: '0.72rem', fontWeight: 'bold', color: s.activa ? '#2f6549' : '#99631f' }}>{s.activa ? 'VISIBLE' : 'OCULTA'}</span>
+    <button onClick={() => onEdit(s)} title="Editar" aria-label={`Editar ${s.nombre}`} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#1d4ed8' }}><Pencil size={16} /></button>
     {!s.es_sistema && <button onClick={() => onDelete(s)} title="Eliminar" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#b91c1c' }}><Trash2 size={16} /></button>}
   </div>
 );
@@ -48,6 +49,36 @@ export default function AdminSecciones() {
     catch (err) { Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.mensaje || 'No se pudo crear', confirmButtonColor: '#0f3c27' }); }
   };
 
+  // Editar nombre, texto corto y orden (la clave interna no cambia, así no se pierde nada de lo enlazado)
+  const editar = async (s) => {
+    const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const { value: v } = await Swal.fire({
+      title: s.tipo === 'temporada' ? 'Editar temporada' : 'Editar sección',
+      html: `<div style="text-align:left">
+        <label style="font-size:.85rem">Nombre</label><input id="e-n" class="swal2-input" style="margin:4px 0 10px;width:100%" maxlength="100" value="${esc(s.nombre)}">
+        <label style="font-size:.85rem">Texto corto (opcional)</label><input id="e-d" class="swal2-input" style="margin:4px 0 10px;width:100%" maxlength="255" value="${esc(s.descripcion)}">
+        <label style="font-size:.85rem">Orden en el menú (1 sale primero)</label><input id="e-o" type="number" min="0" max="999" class="swal2-input" style="margin:4px 0 0;width:100%" value="${esc(s.orden ?? 0)}">
+      </div>`,
+      showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', confirmButtonColor: '#0f3c27',
+      focusConfirm: false,
+      preConfirm: () => {
+        const nombre = document.getElementById('e-n').value.trim();
+        const orden = document.getElementById('e-o').value;
+        if (nombre.length < 2) { Swal.showValidationMessage('Escribe un nombre (mínimo 2 letras)'); return false; }
+        if (orden === '' || !Number.isInteger(Number(orden)) || Number(orden) < 0 || Number(orden) > 999) { Swal.showValidationMessage('El orden debe ser un número entre 0 y 999'); return false; }
+        return { nombre, descripcion: document.getElementById('e-d').value.trim(), orden: Number(orden) };
+      },
+    });
+    if (!v) return;
+    try {
+      await api.patch(`/admin/secciones/${s.clave}`, v);
+      Swal.fire({ icon: 'success', title: 'Guardado', timer: 1200, showConfirmButton: false, toast: true, position: 'top-end' });
+      cargar();
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.mensaje || 'No se pudo guardar', confirmButtonColor: '#0f3c27' });
+    }
+  };
+
   const eliminar = async (s) => {
     const r = await Swal.fire({ icon: 'warning', title: `Eliminar "${s.nombre}"`, text: 'Sus productos quedarán sin temporada.', showCancelButton: true, confirmButtonText: 'Eliminar', confirmButtonColor: '#b91c1c' });
     if (r.isConfirmed) { await api.delete(`/admin/secciones/${s.clave}`); cargar(); }
@@ -67,14 +98,15 @@ export default function AdminSecciones() {
         {cargando ? <p>Cargando...</p> : (
           <>
             <h2 style={h2}>Servicios y secciones del sitio</h2>
-            {modulos.map(s => <Fila key={s.clave} s={s} onToggle={toggle} onDelete={eliminar} />)}
+            {modulos.map(s => <Fila key={s.clave} s={s} onToggle={toggle} onDelete={eliminar} onEdit={editar} />)}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <h2 style={h2}><Sparkles size={15} style={{ verticalAlign: -2 }} /> Temporadas</h2>
               <button onClick={nueva} className="btn-primary !py-2"><Plus size={14} /> Nueva temporada</button>
             </div>
-            {temporadas.map(s => <Fila key={s.clave} s={s} onToggle={toggle} onDelete={eliminar} />)}
+            {temporadas.map(s => <Fila key={s.clave} s={s} onToggle={toggle} onDelete={eliminar} onEdit={editar} />)}
+            {temporadas.length === 0 && <p style={{ fontFamily: 'var(--font-marca)', fontSize: '0.85rem', color: '#6c9d83' }}>Aún no hay temporadas. Crea una con “Nueva temporada”.</p>}
             <p style={{ fontFamily: 'var(--font-marca)', fontSize: '0.78rem', color: '#6c9d83', marginTop: 14 }}>
-              Para asignar un producto o kit a una temporada, edítalo en <b>Productos</b> y elige la temporada. Los masajes se activan/desactivan uno a uno en <b>Citas</b>.
+              Con el lápiz puedes cambiar el nombre, el texto y el orden. Para asignar un producto o kit a una temporada, edítalo en <b>Productos</b> y elige la temporada. Los masajes se activan/desactivan uno a uno en <b>Citas</b>.
             </p>
           </>
         )}

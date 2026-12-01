@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import api from '../services/api';
+import { ENVIO_POR_DEFECTO } from '../utils/envio';
 
 const SiteContext = createContext(null);
 
@@ -10,7 +11,8 @@ export const SiteProvider = ({ children }) => {
   const [temporadas, setTemporadas] = useState([]);
   const [categorias, setCategorias] = useState([]);
   const [lineas, setLineas]         = useState([]);
-  const [kitAbierto, setKitAbierto] = useState(false);
+  const [envio, setEnvio]         = useState(ENVIO_POR_DEFECTO);
+  const [kitAbierto, setKitAbiertoRaw] = useState(false);
   const [cargado, setCargado]       = useState(false);
 
   useEffect(() => {
@@ -18,10 +20,12 @@ export const SiteProvider = ({ children }) => {
       api.get('/tienda/secciones'),
       api.get('/productos/categorias'),
       api.get('/productos/lineas-cuidado'),
-    ]).then(([s, c, l]) => {
+      api.get('/tienda/envio'),
+    ]).then(([s, c, l, e]) => {
       if (s.status === 'fulfilled') { setSecciones(s.value.data.secciones || {}); setTemporadas(s.value.data.temporadas || []); }
       if (c.status === 'fulfilled') setCategorias(c.value.data.categorias || []);
       if (l.status === 'fulfilled') setLineas(l.value.data.lineas || []);
+      if (e.status === 'fulfilled' && e.value.data.envio) setEnvio(e.value.data.envio);
       setCargado(true);
     });
   }, []);
@@ -29,8 +33,11 @@ export const SiteProvider = ({ children }) => {
   // Una sección que el admin no ha apagado se considera activa (incluso si el API no responde).
   const activa = (clave) => secciones[clave] !== false;
 
+  // "Arma tu kit" solo se abre si el admin lo tiene habilitado (así no se queda el fondo bloqueado con la ventana oculta)
+  const setKitAbierto = (abrir) => setKitAbiertoRaw(Boolean(abrir) && secciones.arma_tu_kit !== false);
+
   return (
-    <SiteContext.Provider value={{ secciones, temporadas, categorias, lineas, activa, cargado, kitAbierto, setKitAbierto }}>
+    <SiteContext.Provider value={{ secciones, temporadas, categorias, lineas, envio, activa, cargado, kitAbierto, setKitAbierto }}>
       {children}
     </SiteContext.Provider>
   );

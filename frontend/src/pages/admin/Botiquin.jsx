@@ -4,6 +4,51 @@ import AdminSidebar from '../../components/admin/AdminSidebar';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 
+// Interruptor: muestra u oculta "Arma tu kit" (el botiquín) en todo el sitio: menú, tienda y ventana emergente.
+// Es la misma sección "Arma tu kit" de Secciones y temporadas.
+function InterruptorKit() {
+  const [activa, setActiva] = useState(null);   // null = cargando
+  const [error, setError] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    api.get('/admin/secciones')
+      .then(r => {
+        const sec = (r.data.secciones || []).find(x => x.clave === 'arma_tu_kit');
+        if (sec) setActiva(sec.activa); else setError(true);
+      })
+      .catch(() => setError(true));
+  }, []);
+
+  const cambiar = async () => {
+    setGuardando(true);
+    try {
+      await api.patch('/admin/secciones/arma_tu_kit', { activa: !activa });
+      setActiva(!activa);
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.mensaje || 'No se pudo cambiar', confirmButtonColor: '#0f3c27' });
+    } finally { setGuardando(false); }
+  };
+
+  if (error) return null;
+  return (
+    <div className="flex items-center gap-4 bg-white border border-crema-200 p-4 mb-6">
+      <button onClick={cambiar} disabled={activa === null || guardando} role="switch" aria-checked={!!activa} aria-label="Mostrar Arma tu kit en el sitio"
+        style={{ width:46, height:26, borderRadius:13, border:'none', cursor:'pointer', position:'relative', background: activa ? '#2f6549' : '#c9c5b6', transition:'background .2s', flexShrink:0, opacity: activa === null ? .5 : 1 }}>
+        <span style={{ position:'absolute', top:3, left: activa ? 23 : 3, width:20, height:20, borderRadius:'50%', background:'white', transition:'left .2s' }} />
+      </button>
+      <div>
+        <p className="font-body font-bold text-verde-900 text-sm">Mostrar “Arma tu kit” en el sitio</p>
+        <p className="font-body text-xs text-gray-500">
+          {activa === null ? 'Cargando...' : activa
+            ? 'Visible: aparece en el menú, en la tienda y se abre como ventana emergente.'
+            : 'Oculto: los clientes no lo ven en ninguna parte. Tus preguntas quedan guardadas aquí.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const inputStyle = { width:'100%', padding:'9px 12px', border:'1px solid #dcd8c9', fontFamily:'var(--font-marca)', fontSize:'0.85rem', color:'#0f3c27', background:'#fbfaf6', outline:'none', boxSizing:'border-box' };
 const labelStyle = { display:'block', fontFamily:'var(--font-marca)', fontSize:'0.78rem', fontWeight:'bold', color:'#16422e', marginBottom:4, marginTop:10 };
 
@@ -220,6 +265,8 @@ export default function AdminBotiquin() {
       <p className="font-body text-sm text-gray-500 mb-6">
         Arma el árbol de preguntas: cada respuesta puede llevar a otra pregunta, o mostrar productos como resultado final.
       </p>
+
+      <InterruptorKit />
 
       {cargando ? (
         <p className="text-sm font-body text-gray-400">Cargando...</p>

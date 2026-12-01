@@ -4,7 +4,9 @@ const { obtenerSecciones } = require('../controllers/sitio.controller');
 const router = express.Router();
 
 const { listarBanners } = require('../controllers/banners.controller');
+const { obtenerEnvioPublico } = require('../controllers/envio.controller');
 router.get('/secciones', obtenerSecciones);
+router.get('/envio', obtenerEnvioPublico);
 router.get('/banners', listarBanners);
 
 router.get('/config', async (req, res) => {

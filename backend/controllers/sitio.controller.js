@@ -30,7 +30,7 @@ exports.obtenerSecciones = async (req, res) => {
 exports.listarSeccionesAdmin = async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT s.clave, s.nombre, s.descripcion, s.tipo, s.activa, s.es_sistema,
+      `SELECT s.clave, s.nombre, s.descripcion, s.tipo, s.activa, s.es_sistema, s.orden,
               (SELECT COUNT(*) FROM productos p WHERE p.temporada = s.clave AND p.activo = TRUE) AS total_productos
        FROM secciones_sitio s ORDER BY s.tipo, s.orden, s.nombre`
     );
@@ -41,22 +41,44 @@ exports.listarSeccionesAdmin = async (req, res) => {
   }
 };
 
-// ─── ADMIN: PATCH /api/admin/secciones/:clave  { activa, nombre?, descripcion? } ─
+// ─── ADMIN: PATCH /api/admin/secciones/:clave  { activa?, nombre?, descripcion?, orden? } ─
+// Sirve para prender/apagar y tambien para EDITAR nombre, texto corto y orden (modulos y temporadas).
+// La "clave" nunca cambia (es lo que enlaza productos y rutas), solo lo que se muestra.
 exports.actualizarSeccion = async (req, res) => {
   const { clave } = req.params;
-  const { activa, nombre, descripcion } = req.body;
+  const { activa, nombre, descripcion, orden } = req.body;
+
+  let nombreNuevo = null;
+  if (nombre !== undefined) {
+    nombreNuevo = String(nombre).trim();
+    if (nombreNuevo.length < 2 || nombreNuevo.length > 100) {
+      return res.status(400).json({ ok: false, mensaje: 'El nombre debe tener entre 2 y 100 caracteres' });
+    }
+  }
+  const cambiaDescripcion = descripcion !== undefined;
+  const descripcionNueva = cambiaDescripcion ? (String(descripcion).trim().slice(0, 255) || null) : null;
+
+  let ordenNuevo = null;
+  if (orden !== undefined && orden !== '' && orden !== null) {
+    ordenNuevo = Number(orden);
+    if (!Number.isInteger(ordenNuevo) || ordenNuevo < 0 || ordenNuevo > 999) {
+      return res.status(400).json({ ok: false, mensaje: 'El orden debe ser un número entero entre 0 y 999' });
+    }
+  }
+
   try {
     const { rows } = await pool.query(
       `UPDATE secciones_sitio SET
-         activa = COALESCE($1, activa),
+         activa = COALESCE($1::boolean, activa),
          nombre = COALESCE($2, nombre),
-         descripcion = COALESCE($3, descripcion),
+         descripcion = CASE WHEN $3::boolean THEN $4 ELSE descripcion END,
+         orden = COALESCE($5::int, orden),
          actualizado_en = NOW()
-       WHERE clave = $4 RETURNING clave, activa`,
-      [typeof activa === 'boolean' ? activa : null, nombre?.trim() || null, descripcion ?? null, clave]
+       WHERE clave = $6 RETURNING clave, nombre, descripcion, activa, orden`,
+      [typeof activa === 'boolean' ? activa : null, nombreNuevo, cambiaDescripcion, descripcionNueva, ordenNuevo, clave]
     );
     if (!rows[0]) return res.status(404).json({ ok: false, mensaje: 'Sección no encontrada' });
-    res.json({ ok: true, seccion: rows[0] });
+    res.json({ ok: true, seccion: rows[0], mensaje: 'Sección actualizada' });
   } catch (err) {
     console.error('Error actualizarSeccion:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar la sección' });

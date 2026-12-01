@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SiteProvider, useSite } from './context/SiteContext';
@@ -35,6 +35,7 @@ import AdminDestacados from './pages/admin/Destacados';
 import AdminSecciones  from './pages/admin/Secciones';
 import AdminEventos    from './pages/admin/Eventos';
 import AdminTalleres   from './pages/admin/Talleres';
+import AdminEnvios     from './pages/admin/Envios';
 
 // Layout
 import Navbar           from './components/layout/Navbar';
@@ -45,6 +46,7 @@ import HojasTransicion  from './components/layout/HojasTransicion';
 import CartDrawer       from './components/shop/CartDrawer';
 import AsistenteVirtual from './components/layout/AsistenteVirtual';
 import KitModal         from './components/shop/KitModal';
+import ErrorBoundary    from './components/ui/ErrorBoundary';
 
 const Spinner = () => (
   <div style={{minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', flexDirection:'column', gap:12}}>
@@ -69,7 +71,9 @@ const Seccion = ({ clave, children }) => {
   return children;
 };
 
-const MainLayout = ({ children }) => (
+const MainLayout = ({ children }) => {
+  const { pathname } = useLocation();
+  return (
   <>
     <HojasTransicion />
     <Navbar />
@@ -78,14 +82,16 @@ const MainLayout = ({ children }) => (
     <WhatsAppBtn />
     <CotizacionBtn />
     <KitModal />
-    <main style={{paddingTop:72}}>{children}</main>
+    <main style={{paddingTop:72}}><ErrorBoundary key={pathname}>{children}</ErrorBoundary></main>
     <Footer />
   </>
-);
+  );
+};
 
-const AdminLayout = ({ children }) => (
-  <div style={{minHeight:'100vh', background:'#f5f5f5'}}>{children}</div>
-);
+const AdminLayout = ({ children }) => {
+  const { pathname } = useLocation();
+  return <div style={{minHeight:'100vh', background:'#f5f5f5'}}><ErrorBoundary key={pathname}>{children}</ErrorBoundary></div>;
+};
 
 export default function App() {
   return (
@@ -128,6 +134,7 @@ export default function App() {
             <Route path="/admin/secciones" element={<AdminRoute><AdminLayout><AdminSecciones /></AdminLayout></AdminRoute>} />
             <Route path="/admin/eventos"   element={<AdminRoute><AdminLayout><AdminEventos /></AdminLayout></AdminRoute>} />
             <Route path="/admin/talleres"  element={<AdminRoute><AdminLayout><AdminTalleres /></AdminLayout></AdminRoute>} />
+            <Route path="/admin/envios"    element={<AdminRoute><AdminLayout><AdminEnvios /></AdminLayout></AdminRoute>} />
             <Route path="/admin/cupones"    element={<AdminRoute><AdminLayout><AdminCupones /></AdminLayout></AdminRoute>} />
 
             <Route path="*" element={<Navigate to="/" />} />

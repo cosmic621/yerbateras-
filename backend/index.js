@@ -19,12 +19,24 @@ const cotizacionesRoutes = require('./routes/cotizaciones.routes');
 const botiquinRoutes = require('./routes/botiquin.routes');
 const talleresRoutes = require('./routes/talleres.routes');
 const eventosRoutes  = require('./routes/eventos.routes');
+const { aplicarMigraciones } = require('./config/migrar');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
+// Origenes que pueden usar el API. CLIENT_URL admite varios separados por coma
+// (ej. https://tienda.com,https://www.tienda.com). Se ignora la "/" final, error muy comun al copiar la URL.
+// Fuera de produccion tambien se acepta cualquier puerto de localhost (Vite cambia a 5174, 5175... si el 5173 esta ocupado).
+const origenesPermitidos = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',').map(o => o.trim().replace(/\/+$/, '')).filter(Boolean);
+const esLocalhost = (o) => /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(o);
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173',
+  origin: (origin, cb) => {
+    const permitido = !origin || origenesPermitidos.includes(origin)
+      || (process.env.NODE_ENV !== 'production' && esLocalhost(origin));
+    cb(null, permitido);
+  },
   credentials: true,
   methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
   allowedHeaders: ['Content-Type','Authorization'],
@@ -64,8 +76,11 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ ok:false, mensaje: err.message || 'Error interno' });
 });
 
-app.listen(PORT, () =>
-  console.log(`🌿 Yerbateras API corriendo en http://localhost:${PORT}`)
+// Primero se aplican las migraciones seguras (columnas nuevas) y luego se atiende el trafico.
+aplicarMigraciones().finally(() =>
+  app.listen(PORT, () =>
+    console.log(`🌿 Yerbateras API corriendo en http://localhost:${PORT}`)
+  )
 );
 
 module.exports = app;

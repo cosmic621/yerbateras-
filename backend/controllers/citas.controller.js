@@ -2,17 +2,33 @@ const crypto = require('crypto');
 const pool = require('../config/db');
 const { enviarCitaConfirmadaCliente, enviarAlertaCitaNegocio, enviarPagoCitaConfirmado } = require('../config/email');
 const { notificarNuevaCita } = require('../config/whatsapp');
-const { generarReferenciaCita, firmarIntegridad } = require('../config/wompi');
+const { generarReferenciaCita, firmarIntegridad, wompiConfigurado } = require('../config/wompi');
 
 const MINUTOS_PARA_PAGAR = 30; // tiempo que se reserva el horario mientras el cliente paga
 
 // ─── Helpers ────────────────────────────────────────────────
-const obtenerHorarioDia = async (diaSemana) => {
-  const { rows } = await pool.query(
-    'SELECT hora_apertura, hora_cierre, activo FROM horario_atencion WHERE dia_semana = $1',
-    [diaSemana]
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const tiene = (o, k) => Object.prototype.hasOwnProperty.call(o || {}, k);
+
+// Una cita "ocupa" un espacio (y cuenta para los cupos) si esta confirmada/atendida, o si
+// esta esperando el pago y su reserva de 30 min aun no vence.
+const cuentaCita = (a = '') => `(${a}estado IN ('confirmada','completada','no_asistio') OR (${a}estado = 'pendiente_pago' AND ${a}pago_expira > NOW()))`;
+
+// Franjas en las que se puede atender ESTE masaje un dia de la semana (0=domingo..6=sabado).
+// - horario_propio = TRUE  → las franjas de servicio_horarios (puede haber varias por dia)
+// - horario_propio = FALSE → el horario general de atencion
+const obtenerVentanas = async (db, servicio, diaSemana) => {
+  if (servicio.horario_propio) {
+    const { rows } = await db.query(
+      'SELECT hora_inicio, hora_fin FROM servicio_horarios WHERE servicio_id = $1 AND dia_semana = $2 ORDER BY hora_inicio',
+      [servicio.id, diaSemana]
+    );
+    return rows.map(r => ({ apertura: r.hora_inicio, cierre: r.hora_fin }));
+  }
+  const { rows } = await db.query(
+    'SELECT hora_apertura, hora_cierre, activo FROM horario_atencion WHERE dia_semana = $1', [diaSemana]
   );
-  return rows[0] || { activo: false };
+  return rows[0]?.activo ? [{ apertura: rows[0].hora_apertura, cierre: rows[0].hora_cierre }] : [];
 };
 
 const generarSlots = (apertura, cierre, duracionMin) => {
@@ -28,6 +44,13 @@ const generarSlots = (apertura, cierre, duracionMin) => {
     cursor += duracionMin;
   }
   return slots;
+};
+
+// Todos los inicios posibles (HH:MM:SS) dentro de varias franjas, sin repetir y en orden
+const slotsDeVentanas = (ventanas, duracionMin) => {
+  const set = new Set();
+  ventanas.forEach(v => generarSlots(v.apertura, v.cierre, duracionMin).forEach(x => set.add(x)));
+  return [...set].sort();
 };
 
 // Fecha y hora actuales en Colombia (el servidor puede estar en UTC).
@@ -47,14 +70,72 @@ const minutos = (horaStr) => {
   return h * 60 + m;
 };
 
+const dentroDeVentanas = (ventanas, inicioMin, finMin) =>
+  ventanas.some(v => inicioMin >= minutos(v.apertura) && finMin <= minutos(v.cierre));
+
+// Citas de este masaje en el dia y en la semana (lunes a domingo) de `fecha`.
+// excluirCitaId sirve al reprogramar: la propia cita no cuenta contra si misma.
+const contarCupos = async (db, servicioId, fecha, excluirCitaId = null) => {
+  const { rows } = await db.query(
+    `SELECT COUNT(*) FILTER (WHERE fecha = $2::date)::int AS dia, COUNT(*)::int AS semana
+     FROM citas
+     WHERE servicio_id = $1
+       AND fecha >= ($2::date - (EXTRACT(ISODOW FROM $2::date)::int - 1))
+       AND fecha <  ($2::date - (EXTRACT(ISODOW FROM $2::date)::int - 1) + 7)
+       AND ${cuentaCita()}
+       AND ($3::uuid IS NULL OR id <> $3::uuid)`,
+    [servicioId, fecha, excluirCitaId]
+  );
+  return rows[0];
+};
+
+// Cupos del masaje: { semana:{limite,usados,restantes}|null, dia:{...}|null, motivo }
+const evaluarCupos = (servicio, conteo) => {
+  const arma = (limite, usados) => (limite === null || limite === undefined ? null : { limite, usados, restantes: Math.max(limite - usados, 0) });
+  const semana = arma(servicio.cupos_semana, conteo.semana);
+  const dia = arma(servicio.cupos_dia, conteo.dia);
+  const motivo = semana && semana.restantes === 0 ? 'semana_llena' : dia && dia.restantes === 0 ? 'dia_lleno' : null;
+  return { semana, dia, motivo };
+};
+
+const MENSAJE_CUPOS = {
+  semana_llena: 'Ya no quedan cupos para este masaje en esa semana. Elige otra semana.',
+  dia_lleno: 'Ya no quedan cupos para este masaje ese día. Elige otro día.',
+};
+
+// Lunes de la semana de `fecha` (AAAA-MM-DD) y los 7 dias de esa semana
+const diasDeLaSemana = (fecha) => {
+  const d = new Date(`${fecha}T00:00:00Z`);
+  const lunes = d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5;
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(lunes + i * 864e5);
+    return { fecha: x.toISOString().slice(0, 10), dia_semana: x.getUTCDay() };
+  });
+};
+
 // ─── GET /api/citas/servicios ──────────────────────────────
 exports.listarServicios = async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, nombre, descripcion, duracion_minutos, precio
+      `SELECT id, nombre, descripcion, duracion_minutos, precio, cupos_semana, horario_propio
        FROM servicios_masaje WHERE activo = TRUE ORDER BY nombre`
     );
-    res.json({ ok: true, servicios: rows });
+    // Horario en el que se atiende cada masaje (el propio, o el general si no tiene uno propio)
+    const propios = await pool.query(
+      `SELECT servicio_id, dia_semana, to_char(hora_inicio,'HH24:MI') AS hora_inicio, to_char(hora_fin,'HH24:MI') AS hora_fin
+       FROM servicio_horarios ORDER BY dia_semana, hora_inicio`
+    );
+    const general = await pool.query(
+      `SELECT dia_semana, to_char(hora_apertura,'HH24:MI') AS hora_inicio, to_char(hora_cierre,'HH24:MI') AS hora_fin
+       FROM horario_atencion WHERE activo = TRUE ORDER BY dia_semana`
+    );
+    const servicios = rows.map(({ horario_propio, ...sv }) => ({
+      ...sv,
+      horario: horario_propio
+        ? propios.rows.filter(h => h.servicio_id === sv.id).map(({ servicio_id, ...h }) => h)
+        : general.rows,
+    }));
+    res.json({ ok: true, servicios });
   } catch (err) {
     console.error('Error listarServicios:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al obtener servicios' });
@@ -69,21 +150,28 @@ exports.obtenerDisponibilidad = async (req, res) => {
   if (!fecha || !servicio_id) {
     return res.status(400).json({ ok: false, mensaje: 'fecha y servicio_id son requeridos' });
   }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !UUID_RE.test(servicio_id) || (excluir_cita_id && !UUID_RE.test(excluir_cita_id))) {
+    return res.status(400).json({ ok: false, mensaje: 'Datos inválidos' });
+  }
   try {
     const servicioRes = await pool.query(
-      'SELECT duracion_minutos FROM servicios_masaje WHERE id = $1 AND activo = TRUE',
+      `SELECT id, duracion_minutos, horario_propio, cupos_semana, cupos_dia
+       FROM servicios_masaje WHERE id = $1 AND activo = TRUE`,
       [servicio_id]
     );
-    if (!servicioRes.rows[0]) return res.status(404).json({ ok: false, mensaje: 'Servicio no encontrado' });
-    const duracion = servicioRes.rows[0].duracion_minutos;
+    const servicio = servicioRes.rows[0];
+    if (!servicio) return res.status(404).json({ ok: false, mensaje: 'Servicio no encontrado' });
+    const duracion = servicio.duracion_minutos;
 
-    const diaSemana = new Date(`${fecha}T00:00:00`).getDay();
-    const horario = await obtenerHorarioDia(diaSemana);
-    if (!horario.activo) {
-      return res.json({ ok: true, horarios: [], duracion_minutos: duracion });
-    }
+    const cupos = evaluarCupos(servicio, await contarCupos(pool, servicio.id, fecha, excluir_cita_id || null));
+    const responder = (horarios, motivo) =>
+      res.json({ ok: true, horarios, duracion_minutos: duracion, cupos: { semana: cupos.semana, dia: cupos.dia }, motivo });
 
-    const todosLosSlots = generarSlots(horario.hora_apertura, horario.hora_cierre, duracion);
+    const ventanas = await obtenerVentanas(pool, servicio, new Date(`${fecha}T00:00:00`).getDay());
+    if (!ventanas.length) return responder([], 'cerrado');
+    if (cupos.motivo) return responder([], cupos.motivo);
+
+    const todosLosSlots = slotsDeVentanas(ventanas, duracion);
 
     const paramsOcupadas = [fecha];
     let excluirClause = '';
@@ -112,13 +200,15 @@ exports.obtenerDisponibilidad = async (req, res) => {
     });
 
     const ahora = ahoraBogota();
+    let motivo = null;
     if (fecha < ahora.fecha) {
-      disponibles = [];
+      disponibles = []; motivo = 'pasado';
     } else if (fecha === ahora.fecha) {
       disponibles = disponibles.filter(slot => minutos(slot) > ahora.minutos);
     }
+    if (!disponibles.length && !motivo) motivo = 'lleno';
 
-    res.json({ ok: true, horarios: disponibles, duracion_minutos: duracion });
+    responder(disponibles, motivo);
   } catch (err) {
     console.error('Error obtenerDisponibilidad:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al calcular disponibilidad' });
@@ -137,20 +227,27 @@ exports.iniciarPagoCita = async (req, res) => {
   if (acepta_politica !== true) {
     return res.status(400).json({ ok: false, mensaje: 'Debes aceptar la política de cancelación y reprogramación' });
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{1,2}:\d{2}/.test(hora)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{1,2}:\d{2}/.test(hora) || !UUID_RE.test(String(servicio_id))) {
     return res.status(400).json({ ok: false, mensaje: 'Fecha u hora inválida' });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ ok: false, mensaje: 'Email inválido' });
   }
+  if (!wompiConfigurado()) {
+    console.error('Wompi sin configurar: faltan WOMPI_PUBLIC_KEY y/o WOMPI_INTEGRITY_KEY.');
+    return res.status(503).json({ ok: false, mensaje: 'La pasarela de pagos no está configurada todavía. Escríbenos por WhatsApp para agendar tu cita.' });
+  }
 
+  const client = await pool.connect();
   try {
-    const servicioRes = await pool.query(
-      'SELECT nombre, duracion_minutos, precio FROM servicios_masaje WHERE id = $1 AND activo = TRUE',
+    const servicioRes = await client.query(
+      `SELECT id, nombre, duracion_minutos, precio, horario_propio, cupos_semana, cupos_dia
+       FROM servicios_masaje WHERE id = $1 AND activo = TRUE`,
       [servicio_id]
     );
-    if (!servicioRes.rows[0]) return res.status(404).json({ ok: false, mensaje: 'Servicio no encontrado' });
-    const { nombre: servicioNombre, duracion_minutos, precio } = servicioRes.rows[0];
+    const servicio = servicioRes.rows[0];
+    if (!servicio) return res.status(404).json({ ok: false, mensaje: 'Servicio no encontrado' });
+    const { nombre: servicioNombre, duracion_minutos, precio } = servicio;
 
     const inicioMin = minutos(hora);
     const finMin = inicioMin + duracion_minutos;
@@ -158,25 +255,14 @@ exports.iniciarPagoCita = async (req, res) => {
     const horaInicio = `${pad(Math.floor(inicioMin / 60))}:${pad(inicioMin % 60)}:00`;
     const horaFin = `${pad(Math.floor(finMin / 60))}:${pad(finMin % 60)}:00`;
 
-    // El horario debe ser futuro, de un dia con atencion y dentro de ese horario.
+    // El horario debe ser futuro, de un dia con atencion para ESTE masaje y dentro de sus franjas.
     const ahoraC = ahoraBogota();
     if (fecha < ahoraC.fecha || (fecha === ahoraC.fecha && inicioMin <= ahoraC.minutos)) {
       return res.status(400).json({ ok: false, mensaje: 'Ese horario ya pasó, elige otro.' });
     }
-    const horarioDia = await obtenerHorarioDia(new Date(`${fecha}T00:00:00`).getDay());
-    if (!horarioDia.activo || inicioMin < minutos(horarioDia.hora_apertura) || finMin > minutos(horarioDia.hora_cierre)) {
-      return res.status(400).json({ ok: false, mensaje: 'Ese horario está fuera del horario de atención.' });
-    }
-
-    const { rows: conflictos } = await pool.query(
-      `SELECT id FROM citas
-       WHERE fecha = $1
-         AND (estado = 'confirmada' OR (estado = 'pendiente_pago' AND pago_expira > NOW()))
-         AND hora_inicio < $2 AND hora_fin > $3`,
-      [fecha, horaFin, horaInicio]
-    );
-    if (conflictos.length) {
-      return res.status(409).json({ ok: false, mensaje: 'Ese horario ya no está disponible, elige otro.' });
+    const ventanas = await obtenerVentanas(client, servicio, new Date(`${fecha}T00:00:00`).getDay());
+    if (!dentroDeVentanas(ventanas, inicioMin, finMin)) {
+      return res.status(400).json({ ok: false, mensaje: 'Ese horario está fuera del horario de atención de este masaje.' });
     }
 
     const reference = generarReferenciaCita();
@@ -186,18 +272,49 @@ exports.iniciarPagoCita = async (req, res) => {
     const pagoExpira = new Date(Date.now() + MINUTOS_PARA_PAGAR * 60 * 1000);
     const tokenGestion = crypto.randomBytes(24).toString('hex'); // enlace privado para ver/reprogramar la cita
 
-    const { rows } = await pool.query(
-      `INSERT INTO citas (servicio_id, nombre_cliente, email_cliente, telefono_cliente,
-                           fecha, hora_inicio, hora_fin, notas, estado, wompi_reference, pago_expira, token_gestion, politica_aceptada)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pendiente_pago',$9,$10,$11,TRUE)
-       RETURNING id`,
-      [servicio_id, nombre, email, telefono, fecha, horaInicio, horaFin, notas || null, reference, pagoExpira, tokenGestion]
-    );
+    // Revisar choque de horario + cupos + guardar, todo seguro frente a dos personas reservando a la vez:
+    // el candado serializa las reservas, asi nadie puede pasarse del cupo ni tomar el mismo espacio.
+    let citaId;
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('citas'))");
+
+      const { rows: conflictos } = await client.query(
+        `SELECT id FROM citas
+         WHERE fecha = $1
+           AND (estado = 'confirmada' OR (estado = 'pendiente_pago' AND pago_expira > NOW()))
+           AND hora_inicio < $2 AND hora_fin > $3`,
+        [fecha, horaFin, horaInicio]
+      );
+      if (conflictos.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ ok: false, mensaje: 'Ese horario ya no está disponible, elige otro.' });
+      }
+
+      const cupos = evaluarCupos(servicio, await contarCupos(client, servicio.id, fecha));
+      if (cupos.motivo) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ ok: false, mensaje: MENSAJE_CUPOS[cupos.motivo] });
+      }
+
+      const { rows } = await client.query(
+        `INSERT INTO citas (servicio_id, nombre_cliente, email_cliente, telefono_cliente,
+                             fecha, hora_inicio, hora_fin, notas, estado, wompi_reference, pago_expira, token_gestion, politica_aceptada)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pendiente_pago',$9,$10,$11,TRUE)
+         RETURNING id`,
+        [servicio_id, nombre, email, telefono, fecha, horaInicio, horaFin, notas || null, reference, pagoExpira, tokenGestion]
+      );
+      citaId = rows[0].id;
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    }
     if (process.env.NODE_ENV !== 'production') console.log(`🧾 Cita reservada. Para simular el pago: node scripts/simular-pago.js ${reference}`);
 
     res.status(201).json({
       ok: true,
-      cita_id: rows[0].id,
+      cita_id: citaId,
       reference,
       amountInCents,
       currency,
@@ -209,6 +326,8 @@ exports.iniciarPagoCita = async (req, res) => {
   } catch (err) {
     console.error('Error iniciarPagoCita:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al iniciar el pago de la cita' });
+  } finally {
+    client.release();
   }
 };
 
@@ -276,10 +395,14 @@ exports.verCitaGestion = async (req, res) => {
 exports.reprogramarCita = async (req, res) => {
   const { fecha, hora } = req.body;
   if (!fecha || !hora) return res.status(400).json({ ok: false, mensaje: 'fecha y hora son requeridas' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{1,2}:\d{2}/.test(hora)) {
+    return res.status(400).json({ ok: false, mensaje: 'Fecha u hora inválida' });
+  }
 
+  const client = await pool.connect();
   try {
-    const citaRes = await pool.query(
-      `SELECT c.*, s.duracion_minutos, s.nombre AS servicio_nombre,
+    const citaRes = await client.query(
+      `SELECT c.*, s.duracion_minutos, s.nombre AS servicio_nombre, s.horario_propio, s.cupos_semana, s.cupos_dia,
               (((c.fecha + c.hora_inicio) AT TIME ZONE 'America/Bogota') - NOW() >= INTERVAL '24 hours') AS puede_reprogramar
        FROM citas c JOIN servicios_masaje s ON s.id = c.servicio_id
        WHERE c.token_gestion = $1`,
@@ -296,9 +419,9 @@ exports.reprogramarCita = async (req, res) => {
       return res.status(400).json({ ok: false, mensaje: 'Ya no es posible reprogramar: la cita empieza en menos de 24 horas. ' + POLITICA_CANCELACION });
     }
 
-    const diaSemana = new Date(`${fecha}T00:00:00`).getDay();
-    const horario = await obtenerHorarioDia(diaSemana);
-    if (!horario.activo) return res.status(400).json({ ok: false, mensaje: 'Ese día no atendemos citas' });
+    const servicio = { id: cita.servicio_id, horario_propio: cita.horario_propio, cupos_semana: cita.cupos_semana, cupos_dia: cita.cupos_dia };
+    const ventanas = await obtenerVentanas(client, servicio, new Date(`${fecha}T00:00:00`).getDay());
+    if (!ventanas.length) return res.status(400).json({ ok: false, mensaje: 'Ese día no atendemos este masaje' });
 
     const inicioMin = minutos(hora);
     const finMin = inicioMin + cita.duracion_minutos;
@@ -306,29 +429,46 @@ exports.reprogramarCita = async (req, res) => {
     const horaInicio = `${pad(Math.floor(inicioMin / 60))}:${pad(inicioMin % 60)}:00`;
     const horaFin = `${pad(Math.floor(finMin / 60))}:${pad(finMin % 60)}:00`;
 
-    if (inicioMin < minutos(horario.hora_apertura) || finMin > minutos(horario.hora_cierre)) {
-      return res.status(400).json({ ok: false, mensaje: 'Ese horario está fuera del horario de atención' });
+    if (!dentroDeVentanas(ventanas, inicioMin, finMin)) {
+      return res.status(400).json({ ok: false, mensaje: 'Ese horario está fuera del horario de atención de este masaje' });
     }
     const ahoraR = ahoraBogota();
     if (fecha < ahoraR.fecha || (fecha === ahoraR.fecha && inicioMin <= ahoraR.minutos)) {
       return res.status(400).json({ ok: false, mensaje: 'Ese horario ya pasó, elige otro.' });
     }
 
-    const { rows: conflictos } = await pool.query(
-      `SELECT id FROM citas
-       WHERE fecha = $1 AND id != $2
-         AND (estado = 'confirmada' OR (estado = 'pendiente_pago' AND pago_expira > NOW()))
-         AND hora_inicio < $3 AND hora_fin > $4`,
-      [fecha, id, horaFin, horaInicio]
-    );
-    if (conflictos.length) {
-      return res.status(409).json({ ok: false, mensaje: 'Ese horario ya no está disponible, elige otro.' });
-    }
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('citas'))");
 
-    await pool.query(
-      `UPDATE citas SET fecha = $1, hora_inicio = $2, hora_fin = $3, actualizado_en = NOW() WHERE id = $4`,
-      [fecha, horaInicio, horaFin, id]
-    );
+      const { rows: conflictos } = await client.query(
+        `SELECT id FROM citas
+         WHERE fecha = $1 AND id != $2
+           AND (estado = 'confirmada' OR (estado = 'pendiente_pago' AND pago_expira > NOW()))
+           AND hora_inicio < $3 AND hora_fin > $4`,
+        [fecha, id, horaFin, horaInicio]
+      );
+      if (conflictos.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ ok: false, mensaje: 'Ese horario ya no está disponible, elige otro.' });
+      }
+
+      // Al mover la cita a otra semana/dia tambien se respetan los cupos de ese masaje
+      const cupos = evaluarCupos(servicio, await contarCupos(client, cita.servicio_id, fecha, id));
+      if (cupos.motivo) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ ok: false, mensaje: MENSAJE_CUPOS[cupos.motivo] });
+      }
+
+      await client.query(
+        `UPDATE citas SET fecha = $1, hora_inicio = $2, hora_fin = $3, actualizado_en = NOW() WHERE id = $4`,
+        [fecha, horaInicio, horaFin, id]
+      );
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    }
 
     const citaActualizada = { ...cita, fecha, hora_inicio: horaInicio, hora_fin: horaFin };
     enviarCitaConfirmadaCliente(cita.email_cliente, cita.nombre_cliente, citaActualizada)
@@ -342,6 +482,8 @@ exports.reprogramarCita = async (req, res) => {
   } catch (err) {
     console.error('Error reprogramarCita:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al reprogramar la cita' });
+  } finally {
+    client.release();
   }
 };
 
@@ -421,19 +563,156 @@ exports.actualizarHorarioAtencion = async (req, res) => {
   }
 };
 
+// ─── Validacion de cupos y horarios propios de un masaje ─────
+const HORA_RE = /^(\d{1,2}):(\d{2})(?::\d{2})?$/;
+const aHora = (v) => {
+  const m = HORA_RE.exec(String(v || ''));
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return `${m[1].padStart(2, '0')}:${m[2]}:00`;
+};
+
+// body puede traer: cupos_semana, cupos_dia (numero o null/'' = sin limite), horario_propio (bool)
+// y horarios: [{dia_semana, hora_inicio, hora_fin}] (reemplaza TODAS las franjas del masaje)
+const validarConfigServicio = (body) => {
+  const out = { campos: {}, horarios: null };
+
+  for (const [clave, max, etiqueta] of [['cupos_semana', 1000, 'por semana'], ['cupos_dia', 100, 'por día']]) {
+    if (!tiene(body, clave)) continue;
+    const v = body[clave];
+    if (v === null || v === '') { out.campos[clave] = null; continue; }
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > max) return { error: `Los cupos ${etiqueta} deben ser un número entero entre 0 y ${max} (o vacío = sin límite)` };
+    out.campos[clave] = n;
+  }
+
+  if (tiene(body, 'horario_propio')) {
+    if (typeof body.horario_propio !== 'boolean') return { error: 'horario_propio debe ser verdadero o falso' };
+    out.campos.horario_propio = body.horario_propio;
+  }
+
+  if (tiene(body, 'horarios')) {
+    if (!Array.isArray(body.horarios) || body.horarios.length > 28) return { error: 'Formato de horarios inválido' };
+    const filas = [];
+    for (const h of body.horarios) {
+      const dia = Number(h?.dia_semana);
+      const ini = aHora(h?.hora_inicio);
+      const fin = aHora(h?.hora_fin);
+      if (!Number.isInteger(dia) || dia < 0 || dia > 6 || !ini || !fin) return { error: 'Hay una franja con día u hora inválidos' };
+      if (minutos(fin) <= minutos(ini)) return { error: 'En cada franja la hora final debe ser después de la inicial' };
+      filas.push({ dia_semana: dia, hora_inicio: ini, hora_fin: fin });
+    }
+    filas.sort((a, b) => a.dia_semana - b.dia_semana || minutos(a.hora_inicio) - minutos(b.hora_inicio));
+    for (let i = 1; i < filas.length; i++) {
+      const a = filas[i - 1]; const b = filas[i];
+      if (a.dia_semana === b.dia_semana && minutos(b.hora_inicio) < minutos(a.hora_fin)) {
+        return { error: `Hay franjas que se cruzan el mismo día (${a.hora_inicio.slice(0, 5)}–${a.hora_fin.slice(0, 5)} y ${b.hora_inicio.slice(0, 5)}–${b.hora_fin.slice(0, 5)})` };
+      }
+    }
+    out.horarios = filas;
+  }
+  return out;
+};
+
+// Guarda cupos, horario_propio y franjas (dentro de la transaccion del cliente recibido)
+const guardarConfigServicio = async (client, id, cfg) => {
+  const c = cfg.campos;
+  await client.query(
+    `UPDATE servicios_masaje SET
+       cupos_semana = CASE WHEN $1::boolean THEN $2::int ELSE cupos_semana END,
+       cupos_dia = CASE WHEN $3::boolean THEN $4::int ELSE cupos_dia END,
+       horario_propio = COALESCE($5::boolean, horario_propio)
+     WHERE id = $6`,
+    [tiene(c, 'cupos_semana'), c.cupos_semana ?? null, tiene(c, 'cupos_dia'), c.cupos_dia ?? null,
+     tiene(c, 'horario_propio') ? c.horario_propio : null, id]
+  );
+  if (cfg.horarios) {
+    await client.query('DELETE FROM servicio_horarios WHERE servicio_id = $1', [id]);
+    for (const h of cfg.horarios) {
+      await client.query(
+        'INSERT INTO servicio_horarios (servicio_id, dia_semana, hora_inicio, hora_fin) VALUES ($1,$2,$3,$4)',
+        [id, h.dia_semana, h.hora_inicio, h.hora_fin]
+      );
+    }
+  }
+};
+
 // ─── ADMIN: GET /api/admin/citas/servicios (incluye inactivos) ─
 exports.listarServiciosAdmin = async (req, res) => {
   try {
+    const hoy = ahoraBogota().fecha;
+    const lunes = diasDeLaSemana(hoy)[0].fecha;
     const { rows } = await pool.query(
       `SELECT sm.id, sm.nombre, sm.descripcion, sm.duracion_minutos, sm.precio, sm.activo,
-              COUNT(c.id) FILTER (WHERE c.estado IN ('confirmada','completada')) AS total_citas
+              sm.cupos_semana, sm.cupos_dia, sm.horario_propio,
+              COUNT(c.id) FILTER (WHERE c.estado IN ('confirmada','completada'))::int AS total_citas,
+              COUNT(c.id) FILTER (WHERE c.estado = 'confirmada' AND c.fecha >= $1::date)::int AS proximas,
+              COUNT(c.id) FILTER (WHERE c.fecha >= $2::date AND c.fecha < $2::date + 7 AND ${cuentaCita('c.')})::int AS usadas_semana
        FROM servicios_masaje sm LEFT JOIN citas c ON c.servicio_id = sm.id
-       GROUP BY sm.id ORDER BY sm.nombre`
+       GROUP BY sm.id ORDER BY sm.nombre`,
+      [hoy, lunes]
     );
-    res.json({ ok: true, servicios: rows });
+    const franjas = await pool.query(
+      `SELECT servicio_id, dia_semana, to_char(hora_inicio,'HH24:MI') AS hora_inicio, to_char(hora_fin,'HH24:MI') AS hora_fin
+       FROM servicio_horarios ORDER BY dia_semana, hora_inicio`
+    );
+    const servicios = rows.map(sv => ({
+      ...sv,
+      horarios: franjas.rows.filter(f => f.servicio_id === sv.id).map(({ servicio_id, ...f }) => f),
+    }));
+    res.json({ ok: true, servicios });
   } catch (err) {
     console.error('Error listarServiciosAdmin:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al obtener servicios' });
+  }
+};
+
+// ─── ADMIN: GET /api/admin/citas/resumen-semanal?fecha=AAAA-MM-DD ─
+// Cruza cada masaje con su horario, sus espacios posibles y las citas de la semana de esa fecha.
+exports.resumenSemanalAdmin = async (req, res) => {
+  const fecha = req.query.fecha || ahoraBogota().fecha;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha))) {
+    return res.status(400).json({ ok: false, mensaje: 'Fecha inválida' });
+  }
+  try {
+    const dias = diasDeLaSemana(fecha);
+    const { rows: servicios } = await pool.query(
+      `SELECT id, nombre, duracion_minutos, activo, horario_propio, cupos_semana, cupos_dia
+       FROM servicios_masaje ORDER BY activo DESC, nombre`
+    );
+    const general = (await pool.query('SELECT dia_semana, hora_apertura, hora_cierre, activo FROM horario_atencion')).rows;
+    const propias = (await pool.query('SELECT servicio_id, dia_semana, hora_inicio, hora_fin FROM servicio_horarios ORDER BY hora_inicio')).rows;
+    const citas = (await pool.query(
+      `SELECT servicio_id, to_char(fecha,'YYYY-MM-DD') AS fecha, COUNT(*)::int AS n
+       FROM citas
+       WHERE fecha >= $1::date AND fecha <= $2::date AND ${cuentaCita()}
+       GROUP BY servicio_id, fecha`,
+      [dias[0].fecha, dias[6].fecha]
+    )).rows;
+
+    const respuesta = servicios.map(sv => {
+      const porDia = dias.map(d => {
+        const ventanas = sv.horario_propio
+          ? propias.filter(p => p.servicio_id === sv.id && p.dia_semana === d.dia_semana).map(p => ({ apertura: p.hora_inicio, cierre: p.hora_fin }))
+          : general.filter(g => g.dia_semana === d.dia_semana && g.activo).map(g => ({ apertura: g.hora_apertura, cierre: g.hora_cierre }));
+        return {
+          fecha: d.fecha,
+          dia_semana: d.dia_semana,
+          franjas: ventanas.map(v => ({ hora_inicio: v.apertura.slice(0, 5), hora_fin: v.cierre.slice(0, 5) })),
+          espacios: slotsDeVentanas(ventanas, sv.duracion_minutos).length,
+          citas: citas.find(c => c.servicio_id === sv.id && c.fecha === d.fecha)?.n || 0,
+        };
+      });
+      return {
+        id: sv.id, nombre: sv.nombre, activo: sv.activo, duracion_minutos: sv.duracion_minutos,
+        horario_propio: sv.horario_propio, cupos_semana: sv.cupos_semana, cupos_dia: sv.cupos_dia,
+        usadas_semana: porDia.reduce((t, d) => t + d.citas, 0),
+        dias: porDia,
+      };
+    });
+    res.json({ ok: true, semana: { inicio: dias[0].fecha, fin: dias[6].fecha }, hoy: ahoraBogota().fecha, servicios: respuesta });
+  } catch (err) {
+    console.error('Error resumenSemanalAdmin:', err);
+    res.status(500).json({ ok: false, mensaje: 'Error al armar el resumen semanal' });
   }
 };
 
@@ -443,24 +722,41 @@ exports.crearServicioMasaje = async (req, res) => {
   if (!nombre?.trim() || !duracion_minutos || precio == null) {
     return res.status(400).json({ ok: false, mensaje: 'Nombre, duración y precio son requeridos' });
   }
+  const cfg = validarConfigServicio(req.body);
+  if (cfg.error) return res.status(400).json({ ok: false, mensaje: cfg.error });
+
+  const client = await pool.connect();
   try {
-    const { rows } = await pool.query(
+    await client.query('BEGIN');
+    const { rows } = await client.query(
       `INSERT INTO servicios_masaje (nombre, descripcion, duracion_minutos, precio) VALUES ($1,$2,$3,$4) RETURNING id`,
       [nombre.trim(), descripcion || null, duracion_minutos, precio]
     );
+    await guardarConfigServicio(client, rows[0].id, cfg);
+    await client.query('COMMIT');
     res.status(201).json({ ok: true, mensaje: 'Servicio creado', id: rows[0].id });
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Error crearServicioMasaje:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al crear el servicio' });
+  } finally {
+    client.release();
   }
 };
 
 // ─── ADMIN: PUT /api/admin/citas/servicios/:id ──────────────
+// Solo cambia lo que llega en el body (asi "habilitar/deshabilitar" no toca cupos ni horarios).
 exports.actualizarServicioMasaje = async (req, res) => {
   const { id } = req.params;
+  if (!UUID_RE.test(id)) return res.status(400).json({ ok: false, mensaje: 'Servicio inválido' });
   const { nombre, descripcion, duracion_minutos, precio, activo } = req.body;
+  const cfg = validarConfigServicio(req.body);
+  if (cfg.error) return res.status(400).json({ ok: false, mensaje: cfg.error });
+
+  const client = await pool.connect();
   try {
-    await pool.query(
+    await client.query('BEGIN');
+    const { rowCount } = await client.query(
       `UPDATE servicios_masaje SET
         nombre = COALESCE($1, nombre),
         descripcion = COALESCE($2, descripcion),
@@ -468,12 +764,18 @@ exports.actualizarServicioMasaje = async (req, res) => {
         precio = COALESCE($4, precio),
         activo = COALESCE($5, activo)
        WHERE id = $6`,
-      [nombre || null, descripcion, duracion_minutos || null, precio, activo, id]
+      [nombre || null, descripcion, duracion_minutos || null, precio, typeof activo === 'boolean' ? activo : null, id]
     );
+    if (!rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ ok: false, mensaje: 'Servicio no encontrado' }); }
+    await guardarConfigServicio(client, id, cfg);
+    await client.query('COMMIT');
     res.json({ ok: true, mensaje: 'Servicio actualizado' });
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Error actualizarServicioMasaje:', err);
     res.status(500).json({ ok: false, mensaje: 'Error al actualizar el servicio' });
+  } finally {
+    client.release();
   }
 };
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { HeroSeccion, Texto, Subtitulo, Lista, Cierre } from '../components/ui/Seccion';
 import { User, Mail, Phone, MessageCircle, CheckCircle, ChevronLeft, ShieldCheck, Loader } from 'lucide-react';
 import api from '../services/api';
+import { resumenHorario, MENSAJE_SIN_HORARIOS } from '../utils/horarios';
 
 const WOMPI_WIDGET_SRC = 'https://checkout.wompi.co/widget.js';
 const cargarWompiScript = () => new Promise((resolve, reject) => {
@@ -46,6 +47,8 @@ export default function Citas() {
   const [servicioId, setServicioId] = useState('');
   const [fecha, setFecha]           = useState(hoyISO());
   const [horarios, setHorarios]     = useState([]);
+  const [motivo, setMotivo]         = useState(null);   // por qué no hay horas (cerrado, cupos llenos...)
+  const [cupos, setCupos]           = useState(null);   // cupos de la semana/día del masaje elegido
   const [hora, setHora]             = useState('');
   const [cargandoHorarios, setCargandoHorarios] = useState(false);
   const [form, setForm]             = useState({ nombre:'', email:'', telefono:'', notas:'' });
@@ -72,8 +75,8 @@ export default function Citas() {
     setHora('');
     setCargandoHorarios(true);
     api.get(`/citas/disponibilidad?fecha=${fecha}&servicio_id=${servicioId}`)
-      .then(res => setHorarios(res.data.horarios))
-      .catch(() => setHorarios([]))
+      .then(res => { setHorarios(res.data.horarios); setMotivo(res.data.motivo || null); setCupos(res.data.cupos || null); })
+      .catch(() => { setHorarios([]); setMotivo(null); setCupos(null); })
       .finally(() => setCargandoHorarios(false));
   }, [servicioId, fecha]);
 
@@ -272,6 +275,12 @@ export default function Citas() {
                   <span style={{color:'#c6a15b', fontWeight:'bold', fontSize:'0.85rem'}}>${Number(s.precio).toLocaleString('es-CO')}</span>
                 </div>
                 <p style={{margin:'4px 0 0', fontSize:'0.75rem', color:'#9dbfa9'}}>{s.descripcion} · {s.duracion_minutos} min</p>
+                {s.horario?.length > 0 && (
+                  <p style={{margin:'4px 0 0', fontSize:'0.75rem', color:'#2f6549'}}>🕘 {resumenHorario(s.horario).join(' · ')}</p>
+                )}
+                {s.cupos_semana != null && (
+                  <p style={{margin:'2px 0 0', fontSize:'0.72rem', color:'#99631f'}}>Cupos limitados: {s.cupos_semana} por semana</p>
+                )}
               </button>
             ))}
           </div>
@@ -286,7 +295,12 @@ export default function Citas() {
           <div style={{marginBottom:'1rem'}}>
             {cargandoHorarios && <p style={{fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#9dbfa9'}}>Buscando horarios...</p>}
             {!cargandoHorarios && horarios.length === 0 && (
-              <p style={{fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#b91c1c'}}>No hay horarios disponibles ese dia, prueba otra fecha.</p>
+              <p style={{fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#b91c1c'}}>{MENSAJE_SIN_HORARIOS[motivo] || 'No hay horarios disponibles ese día, prueba otra fecha.'}</p>
+            )}
+            {!cargandoHorarios && horarios.length > 0 && cupos?.semana && (
+              <p style={{fontFamily:'var(--font-marca)', fontSize:'0.75rem', color:'#99631f', margin:'0 0 6px'}}>
+                {cupos.semana.restantes === 1 ? 'Queda 1 cupo' : `Quedan ${cupos.semana.restantes} cupos`} de este masaje esa semana.
+              </p>
             )}
             {!cargandoHorarios && horarios.length > 0 && (
               <div style={{display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:6}}>

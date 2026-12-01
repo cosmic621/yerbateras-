@@ -4,6 +4,9 @@ import { Shield, ShoppingCart, ArrowLeft, Leaf, Star, Package, AlertCircle, Truc
 import api from '../services/api';
 import { useCart } from '../context/CartContext';
 import Swal from 'sweetalert2';
+import { useSite } from '../context/SiteContext';
+import { textoEnvioGratis } from '../utils/envio';
+import { cop } from '../utils/wompi';
 
 const TABS = [
   { id: 'descripcion', label: 'Descripción' },
@@ -14,6 +17,7 @@ const TABS = [
 export default function Producto() {
   const { id } = useParams();
   const { agregar } = useCart();
+  const { envio: reglasEnvio } = useSite();
   const [producto, setProducto] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [cantidad, setCantidad] = useState(1);
@@ -27,12 +31,13 @@ export default function Producto() {
     setCargando(true);
     setImagenActiva(0);
     setTab('descripcion');
-    setPuedeResenar(null);
+    setCantidad(1);
     api.get(`/productos/${id}`)
       .then(r => {
         setProducto(r.data.producto);
         setResenas(r.data.resenas || []);
       })
+      .catch(() => { setProducto(null); setResenas([]); })   // 404 o error: se muestra "Producto no encontrado"
       .finally(() => setCargando(false));
 
   }, [id]);
@@ -152,7 +157,7 @@ export default function Producto() {
             {/* Trust bar */}
             <div className="grid grid-cols-3 gap-3 mb-2">
               {[
-                { icon: Truck, label: 'Envío a toda Colombia' },
+                { icon: Truck, label: textoEnvioGratis(reglasEnvio, cop) || 'Envío a toda Colombia' },
                 { icon: Shield, label: 'Pago seguro en línea' },
                 { icon: RotateCcw, label: 'Cambios en 5 días' },
               ].map(({ icon: Icon, label }) => (

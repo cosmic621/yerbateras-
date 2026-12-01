@@ -12,6 +12,7 @@ const eventosC = require('../controllers/eventos.controller');
 const talleresC = require('../controllers/talleres.controller');
 const { upload } = require('../config/upload');
 const bannersC = require('../controllers/banners.controller');
+const envioC = require('../controllers/envio.controller');
 
 const router = express.Router();
 router.use(verificarToken, soloAdmin);
@@ -28,6 +29,7 @@ router.get('/citas', citasC.listarAgendaAdmin);
 router.patch('/citas/:id/estado', citasC.actualizarEstadoCita);
 router.get('/citas/horario', citasC.obtenerHorarioAtencion);
 router.put('/citas/horario', citasC.actualizarHorarioAtencion);
+router.get('/citas/resumen-semanal', citasC.resumenSemanalAdmin);
 router.get('/citas/servicios', citasC.listarServiciosAdmin);
 router.post('/citas/servicios', citasC.crearServicioMasaje);
 router.put('/citas/servicios/:id', citasC.actualizarServicioMasaje);
@@ -70,6 +72,10 @@ router.get('/banners', bannersC.listarBannersAdmin);
 router.post('/banners', upload.single('imagen'), bannersC.crearBanner);
 router.put('/banners/:id', upload.single('imagen'), bannersC.actualizarBanner);
 router.delete('/banners/:id', bannersC.eliminarBanner);
+
+// Envíos (envío gratis y costo)
+router.get('/envio', envioC.obtenerEnvioAdmin);
+router.put('/envio', envioC.guardarEnvioAdmin);
 
 // Secciones y temporadas
 router.get('/secciones', sitioC.listarSeccionesAdmin);
