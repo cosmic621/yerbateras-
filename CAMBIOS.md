@@ -131,3 +131,8 @@
 - El centro del menú muestra el logo y debajo el nombre YERBATERAS (antes el nombre solo salía si faltaba el logo).
 - La barra pasó a 84 px (celular) / 100 px (computador) y el contenido de la página se desplaza igual en `App.jsx` (`pt-[84px] xl:pt-[100px]`).
 - Un poco más de espacio entre los enlaces del menú en pantallas grandes.
+
+## Imágenes que no se perdían en Render → ahora se guardan en Cloudinary
+- **Causa**: las fotos se guardaban en `backend/uploads` y el disco de Render se borra en cada despliegue o reinicio; la base de datos conservaba la ruta pero el archivo ya no existía.
+- **Solución**: con la variable `CLOUDINARY_URL` en Render, productos, carrusel, eventos y talleres suben la foto a Cloudinary y se guarda la URL completa. Sin la variable (local) funciona como antes, en disco.
+- No requiere dependencias nuevas. Las fotos que ya se perdieron hay que volver a subirlas una vez (Admin → editar producto / carrusel).

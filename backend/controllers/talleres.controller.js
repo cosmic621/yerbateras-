@@ -3,6 +3,7 @@ const { generarReferenciaTaller, firmarIntegridad } = require('../config/wompi')
 const { enviarInscripcionTaller, enviarAlertaInscripcionTaller } = require('../config/email');
 const { seccionActiva } = require('./sitio.controller');
 
+const { rutaArchivo } = require('../config/upload');
 const MINUTOS_PARA_PAGAR = 30;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -281,7 +282,7 @@ exports.crearTaller = async (req, res) => {
   if (!Number.isInteger(pct) || pct < 50 || pct > 100) {
     return res.status(400).json({ ok: false, mensaje: 'El pago mínimo debe estar entre 50% y 100%' });
   }
-  const flyer = req.file ? `/uploads/${req.file.filename}` : null;
+  const flyer = rutaArchivo(req.file);
   try {
     const { rows } = await pool.query(
       `INSERT INTO talleres (titulo, descripcion, instructor, fecha, hora_inicio, duracion_horas, lugar, precio, cupos, porcentaje_minimo, flyer_url, activo)
@@ -305,7 +306,7 @@ exports.actualizarTaller = async (req, res) => {
       return res.status(400).json({ ok: false, mensaje: 'El pago mínimo debe estar entre 50% y 100%' });
     }
   }
-  const flyer = req.file ? `/uploads/${req.file.filename}` : null;
+  const flyer = rutaArchivo(req.file);
   try {
     const { rows } = await pool.query(
       `UPDATE talleres SET

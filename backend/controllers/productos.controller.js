@@ -2,6 +2,7 @@ const pool = require('../config/db');
 const path = require('path');
 const fs = require('fs');
 
+const { rutaArchivo } = require('../config/upload');
 // Guarda el set de lineas de cuidado de un producto (reemplaza las que tenia).
 // lineas_cuidado puede venir como array real (JSON) o como string JSON
 // (form-data por el upload de imagen manda todo como texto).
@@ -143,7 +144,7 @@ const crearProducto = async (req, res) => {
     peso_gramos, destacado, lineas_cuidado, es_kit, contenido_kit, temporada
   } = req.body;
 
-  const imagen_principal = req.file ? `/uploads/${req.file.filename}` : null;
+  const imagen_principal = rutaArchivo(req.file);
 
   try {
     const { rows } = await pool.query(
@@ -194,7 +195,7 @@ const actualizarProducto = async (req, res) => {
     if (req.body[k] === undefined) continue;
     campos[k] = (req.body[k] === '' && NULLABLES.includes(k)) ? null : req.body[k];
   }
-  if (req.file) campos.imagen_principal = `/uploads/${req.file.filename}`;
+  if (req.file) campos.imagen_principal = rutaArchivo(req.file);
 
   try {
     // Stock tracking
