@@ -125,3 +125,9 @@
 - Citas: hora de Colombia, y se valida que el horario sea futuro y esté dentro del horario de atención.
 - Correos: se escapa el texto del usuario (evita inyección de HTML).
 - Login de admin con límite de intentos.
+
+## Navbar con logo y nombre
+- Se unió la versión con logo (`logo.png`, `favicon.png`, `apple-touch-icon.png`) con la versión base; también acepta `logo.svg` si lo agregas.
+- El centro del menú muestra el logo y debajo el nombre YERBATERAS (antes el nombre solo salía si faltaba el logo).
+- La barra pasó a 84 px (celular) / 100 px (computador) y el contenido de la página se desplaza igual en `App.jsx` (`pt-[84px] xl:pt-[100px]`).
+- Un poco más de espacio entre los enlaces del menú en pantallas grandes.

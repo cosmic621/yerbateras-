@@ -82,7 +82,7 @@ const MainLayout = ({ children }) => {
     <WhatsAppBtn />
     <CotizacionBtn />
     <KitModal />
-    <main style={{paddingTop:72}}><ErrorBoundary key={pathname}>{children}</ErrorBoundary></main>
+    <main className="pt-[84px] xl:pt-[100px]"><ErrorBoundary key={pathname}>{children}</ErrorBoundary></main>
     <Footer />
   </>
   );
