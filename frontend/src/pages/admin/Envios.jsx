@@ -16,6 +16,39 @@ const Switch = ({ on, onChange, etiqueta }) => (
   </button>
 );
 
+// Datos del remitente: salen en el recuadro "REMITENTE" de cada etiqueta de envío
+function Remitente() {
+  const [f, setF] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => { api.get('/admin/remitente').then(r => setF(r.data.remitente)).catch(() => setF({ nombre: '', direccion: '', ciudad: '', telefono: '' })); }, []);
+  if (!f) return null;
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      await api.put('/admin/remitente', f);
+      Swal.fire({ icon: 'success', title: 'Remitente guardado', timer: 1400, showConfirmButton: false, toast: true, position: 'top-end' });
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.mensaje || 'No se pudo guardar', confirmButtonColor: '#0f3c27' });
+    } finally { setGuardando(false); }
+  };
+  return (
+    <div style={{ background:'white', border:'1px solid #ebe7dc', padding:'18px 20px', marginTop:28 }}>
+      <p style={{ margin:0, fontFamily:'var(--font-marca)', fontWeight:'bold', color:'#0f3c27' }}>Remitente de las etiquetas</p>
+      <p style={{ ...ayuda, margin:'2px 0 0' }}>Estos datos salen como “REMITENTE” en la etiqueta de envío de cada pedido (Admin → Pedidos → Etiqueta).</p>
+      <label style={lbl} htmlFor="rem-nombre">Nombre</label>
+      <input id="rem-nombre" style={inp} value={f.nombre} onChange={e => set('nombre', e.target.value)} maxLength={120} />
+      <label style={lbl} htmlFor="rem-dir">Dirección</label>
+      <input id="rem-dir" style={inp} value={f.direccion} onChange={e => set('direccion', e.target.value)} maxLength={200} placeholder="Calle 10 # 5-20, Local 3" />
+      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+        <div><label style={lbl} htmlFor="rem-ciu">Ciudad y departamento</label><input id="rem-ciu" style={inp} value={f.ciudad} onChange={e => set('ciudad', e.target.value)} maxLength={120} placeholder="Bogotá, Cundinamarca" /></div>
+        <div><label style={lbl} htmlFor="rem-tel">Teléfono</label><input id="rem-tel" style={inp} value={f.telefono} onChange={e => set('telefono', e.target.value)} maxLength={40} /></div>
+      </div>
+      <button onClick={guardar} disabled={guardando} className="btn-primary" style={{ marginTop:16 }}><Save size={15} /> {guardando ? 'Guardando...' : 'Guardar remitente'}</button>
+    </div>
+  );
+}
+
 // Admin → Envíos: envío gratis (activar/desactivar, monto mínimo, fecha límite) y costo de envío.
 export default function AdminEnvios() {
   const [f, setF] = useState(null);
@@ -105,6 +138,8 @@ export default function AdminEnvios() {
         <button onClick={guardar} disabled={guardando} className="btn-primary" style={{ marginTop:16 }}>
           <Save size={15} /> {guardando ? 'Guardando...' : 'Guardar envíos'}
         </button>
+
+        <Remitente />
       </div>
     </AdminSidebar>
   );

@@ -13,14 +13,21 @@ const talleresC = require('../controllers/talleres.controller');
 const { upload } = require('../config/upload');
 const bannersC = require('../controllers/banners.controller');
 const envioC = require('../controllers/envio.controller');
+const pedidosC = require('../controllers/pedidosAdmin.controller');
 
 const router = express.Router();
 router.use(verificarToken, soloAdmin);
 router.get('/dashboard', c.getDashboard);
 router.get('/inventario', c.getInventario);
 router.post('/inventario/ajuste', c.ajustarStock);
-router.get('/pedidos', c.getPedidos);
-router.patch('/pedidos/:id/estado', c.cambiarEstadoPedido);
+// Pedidos (las rutas fijas van antes que las que llevan :id)
+router.get('/pedidos', pedidosC.listarPedidos);
+router.get('/pedidos/etiquetas', pedidosC.etiquetasPedidos);
+router.post('/pedidos/archivar', pedidosC.archivarPedidos);
+router.put('/pedidos/config', pedidosC.guardarConfigPedidos);
+router.get('/pedidos/:id', pedidosC.obtenerPedido);
+router.get('/pedidos/:id/etiqueta', pedidosC.etiquetaPedido);
+router.patch('/pedidos/:id/estado', pedidosC.cambiarEstadoPedido);
 router.get('/usuarios', c.getUsuarios);
 router.patch('/usuarios/:id/toggle', c.toggleUsuario);
 router.get('/configuracion', c.getConfiguracion);
@@ -74,6 +81,8 @@ router.put('/banners/:id', upload.single('imagen'), bannersC.actualizarBanner);
 router.delete('/banners/:id', bannersC.eliminarBanner);
 
 // Envíos (envío gratis y costo)
+router.get('/remitente', envioC.obtenerRemitente);
+router.put('/remitente', envioC.guardarRemitente);
 router.get('/envio', envioC.obtenerEnvioAdmin);
 router.put('/envio', envioC.guardarEnvioAdmin);
 

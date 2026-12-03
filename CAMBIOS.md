@@ -1,5 +1,46 @@
 # Cambios de esta versión
 
+## Versión 7 — etiquetas de envío, guía y seguimiento, historial de pedidos
+
+**Para ponerlo en marcha**
+1. `git push` y vuelve a desplegar **backend y frontend**. El backend necesita instalar dos paquetes nuevos (`pdfkit` y `qrcode`):
+   en Render el *Build Command* `npm install` ya lo hace solo; en tu computador corre `npm install` dentro de `backend/`.
+2. Base de datos: el backend aplica solo `backend/sql/mejoras-v7.sql` al arrancar (es seguro repetirlo). A mano:
+   `psql "$DATABASE_URL" -f backend/sql/mejoras-v7.sql`.
+3. Entra a **Admin → Envíos** y llena “Remitente de las etiquetas” (es lo que sale en “REMITENTE”).
+
+**1. Etiqueta de envío en PDF** (Admin → Pedidos)
+- Botón **Etiqueta** en cada pedido pagado (y en el detalle). Se arma sola con los datos que el cliente ya dio: nombre, dirección,
+  ciudad, teléfono, nota de entrega, productos y un QR con el número de pedido. Ya no hay que escribirla a mano.
+- Dos formatos: **10×15 cm** (impresora de etiquetas) y **hoja carta con 4 etiquetas** (impresora normal, con guías para recortar).
+- Se pueden marcar varios pedidos y descargar **todas las etiquetas en un solo PDF**. Solo para pedidos ya pagados.
+- Cada pedido muestra “✓ etiqueta descargada” para no repetir ni olvidar ninguna.
+
+**2. ¿Cómo sabe el cliente el estado de su pedido?**
+- **Correo automático** cuando el pedido pasa a **Enviado** (con transportadora y número de guía) y a **Entregado**. Al despachar,
+  la casilla “Avisar al cliente por correo” viene marcada (se puede desmarcar).
+- **Página “Seguir mi pedido”** (`/pedido`): el cliente escribe su **número de guía** y ve el estado. Con solo la guía ve únicamente el
+  estado del envío (transportadora, guía, fechas); si además escribe su correo ve el detalle completo. Con número de pedido sigue
+  pidiéndose el correo. Los enlaces de los correos ya llevan todo y consultan solos.
+- Al despachar se registra transportadora + número de guía (+ enlace de rastreo opcional) en la ventana **Despachar / Estado**.
+- Arreglado: el correo de confirmación prometía un aviso de envío que nunca se mandaba, y su botón apuntaba a una pantalla antigua.
+
+**3. Historial de pedidos**
+- Dos pestañas: **Por atender** (lo que hay que despachar va primero; los sin pagar, al final) e **Historial**.
+- **Nada se borra**: los pedidos terminados se *archivan*. Se mueven solos al historial a los **7 días** de entregados o cancelados
+  (se cambia en “Limpiar y archivar → Archivo automático”; 0 = solo a mano). También hay “Archivar entregados” y
+  “Archivar cancelados y sin pagar (+3 días)”, o archivar/restaurar uno por uno o varios a la vez.
+- **Búsqueda** por número de pedido, **número de guía**, nombre, correo, teléfono o ciudad, más filtros por estado y fechas, con paginación.
+- **Detalle completo** de cada pedido: cliente, envío, guía, productos, descuento y total, datos del pago y línea de tiempo de estados.
+- Un pedido archivado vuelve a “Por atender” si se vuelve a poner en proceso o si el pago llega tarde.
+
+**Correcciones de paso**
+- Pago de Wompi repetido: si Wompi reenviaba el aviso cuando el pedido ya estaba en “Preparando” o “Enviado”, se descontaba el stock otra vez
+  y el estado volvía a “Pagado”. Ahora solo se confirma una vez.
+- Cambiar solo el estado de un pedido borraba la nota interna: ya no.
+- En producción se activa `trust proxy`: sin eso, todos los visitantes parecían tener la misma IP y el limitador de intentos podía bloquear
+  la consulta de pedidos a todos a la vez.
+
 ## Versión 6 — carrusel, secciones, envíos, vista previa, botiquín y masajes
 
 **Para ponerlo en marcha**
@@ -125,14 +166,3 @@
 - Citas: hora de Colombia, y se valida que el horario sea futuro y esté dentro del horario de atención.
 - Correos: se escapa el texto del usuario (evita inyección de HTML).
 - Login de admin con límite de intentos.
-
-## Navbar con logo y nombre
-- Se unió la versión con logo (`logo.png`, `favicon.png`, `apple-touch-icon.png`) con la versión base; también acepta `logo.svg` si lo agregas.
-- El centro del menú muestra el logo y debajo el nombre YERBATERAS (antes el nombre solo salía si faltaba el logo).
-- La barra pasó a 84 px (celular) / 100 px (computador) y el contenido de la página se desplaza igual en `App.jsx` (`pt-[84px] xl:pt-[100px]`).
-- Un poco más de espacio entre los enlaces del menú en pantallas grandes.
-
-## Imágenes que no se perdían en Render → ahora se guardan en Cloudinary
-- **Causa**: las fotos se guardaban en `backend/uploads` y el disco de Render se borra en cada despliegue o reinicio; la base de datos conservaba la ruta pero el archivo ya no existía.
-- **Solución**: con la variable `CLOUDINARY_URL` en Render, productos, carrusel, eventos y talleres suben la foto a Cloudinary y se guarda la URL completa. Sin la variable (local) funciona como antes, en disco.
-- No requiere dependencias nuevas. Las fotos que ya se perdieron hay que volver a subirlas una vez (Admin → editar producto / carrusel).

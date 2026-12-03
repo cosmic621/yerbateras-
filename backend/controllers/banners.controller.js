@@ -1,6 +1,5 @@
 const pool = require('../config/db');
 
-const { rutaArchivo } = require('../config/upload');
 const COLS = 'id, titulo, subtitulo, boton_texto, boton_url, imagen_url, orden, activo, pos_x, pos_y, zoom, ajuste';
 const vacio = (v) => (v === undefined || v === null || v === '' ? null : v);
 
@@ -50,7 +49,7 @@ exports.crearBanner = async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO banners (titulo, subtitulo, boton_texto, boton_url, imagen_url, orden, activo, pos_x, pos_y, zoom, ajuste)
        VALUES ($1,$2,$3,$4,$5,$6,$7, COALESCE($8::int,50), COALESCE($9::int,50), COALESCE($10::numeric,1), COALESCE($11,'cubrir')) RETURNING id`,
-      [vacio(titulo), vacio(subtitulo), vacio(boton_texto), vacio(boton_url), rutaArchivo(req.file),
+      [vacio(titulo), vacio(subtitulo), vacio(boton_texto), vacio(boton_url), `/uploads/${req.file.filename}`,
        Number(orden) || 0, activo === undefined ? true : (activo === true || activo === 'true'),
        e.pos_x, e.pos_y, e.zoom, e.ajuste]
     );
@@ -73,7 +72,7 @@ exports.actualizarBanner = async (req, res) => {
               pos_x = COALESCE($9::int, pos_x), pos_y = COALESCE($10::int, pos_y),
               zoom = COALESCE($11::numeric, zoom), ajuste = COALESCE($12, ajuste)
        WHERE id = $8 RETURNING id`,
-      [vacio(titulo), vacio(subtitulo), vacio(boton_texto), vacio(boton_url), rutaArchivo(req.file),
+      [vacio(titulo), vacio(subtitulo), vacio(boton_texto), vacio(boton_url), req.file ? `/uploads/${req.file.filename}` : null,
        vacio(orden), activo === undefined ? null : String(activo), req.params.id,
        e.pos_x, e.pos_y, e.zoom, e.ajuste]
     );

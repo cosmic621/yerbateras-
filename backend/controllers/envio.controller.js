@@ -11,6 +11,37 @@ exports.obtenerEnvioPublico = async (req, res) => {
   }
 };
 
+// ─── ADMIN: datos del remitente que salen en las etiquetas ────
+const CLAVES_REMITENTE = { nombre: ['remitente_nombre', 120], direccion: ['remitente_direccion', 200], ciudad: ['remitente_ciudad', 120], telefono: ['remitente_telefono', 40] };
+
+exports.obtenerRemitente = async (req, res) => {
+  try {
+    const { rows } = await pool.query("SELECT clave, valor FROM configuracion_tienda WHERE clave LIKE 'remitente\_%'");
+    const c = Object.fromEntries(rows.map(r => [r.clave, r.valor]));
+    const remitente = Object.fromEntries(Object.entries(CLAVES_REMITENTE).map(([k, [clave]]) => [k, c[clave] ?? '']));
+    res.json({ ok: true, remitente });
+  } catch (err) {
+    console.error('Error obtenerRemitente:', err);
+    res.status(500).json({ ok: false, mensaje: 'Error al obtener el remitente' });
+  }
+};
+
+exports.guardarRemitente = async (req, res) => {
+  try {
+    for (const [k, [clave, max]] of Object.entries(CLAVES_REMITENTE)) {
+      if (!Object.prototype.hasOwnProperty.call(req.body || {}, k)) continue;
+      const valor = String(req.body[k] ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+      await pool.query(
+        `INSERT INTO configuracion_tienda (clave, valor) VALUES ($1,$2)
+         ON CONFLICT (clave) DO UPDATE SET valor = $2, actualizado_en = NOW()`, [clave, valor]);
+    }
+    res.json({ ok: true, mensaje: 'Datos del remitente guardados' });
+  } catch (err) {
+    console.error('Error guardarRemitente:', err);
+    res.status(500).json({ ok: false, mensaje: 'Error al guardar el remitente' });
+  }
+};
+
 // ─── ADMIN: GET /api/admin/envio ────────────────────────────
 exports.obtenerEnvioAdmin = async (req, res) => {
   try {

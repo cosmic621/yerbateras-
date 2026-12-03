@@ -79,14 +79,14 @@ const enviarEmailVerificacion = async (email, nombre, token) => {
 const enviarConfirmacionPedido = async (email, nombre, pedido) => {
   const itemsHtml = pedido.items.map(i => `
     <tr>
-      <td style="padding:10px;border-bottom:1px solid #eee">${i.nombre_producto}</td>
+      <td style="padding:10px;border-bottom:1px solid #eee">${esc(i.nombre_producto)}</td>
       <td style="padding:10px;border-bottom:1px solid #eee;text-align:center">${i.cantidad}</td>
       <td style="padding:10px;border-bottom:1px solid #eee;text-align:right">$${Number(i.precio_unitario).toLocaleString('es-CO')}</td>
     </tr>`).join('');
 
   const html = htmlBase(`
     <h2>¡Pedido confirmado! 🎉</h2>
-    <p>Hola <strong>${nombre}</strong>, recibimos tu pedido y ya está siendo procesado.</p>
+    <p>Hola <strong>${esc(nombre)}</strong>, recibimos tu pedido y ya está siendo procesado.</p>
     <p><strong>Número de pedido:</strong> <span style="color:#1a4a2e;font-size:18px">${pedido.numero_pedido}</span></p>
     <hr class="divider">
     <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
@@ -108,8 +108,8 @@ const enviarConfirmacionPedido = async (email, nombre, pedido) => {
       </tfoot>
     </table>
     <hr class="divider">
-    <a href="${BASE_URL}/mis-pedidos" class="btn">Ver mis pedidos</a>
-    <p style="font-size:13px;color:#888">Recibirás una notificación cuando tu pedido sea enviado.</p>
+    <a href="${BASE_URL}/pedido?numero=${encodeURIComponent(pedido.numero_pedido)}&email=${encodeURIComponent(email)}" class="btn">Ver el estado de mi pedido</a>
+    <p style="font-size:13px;color:#888">Te escribiremos de nuevo cuando tu pedido salga con su número de guía. También puedes consultarlo cuando quieras en ${BASE_URL}/pedido con tu número de pedido o de guía.</p>
   `);
 
   await transporter.sendMail({
@@ -329,8 +329,55 @@ const enviarAlertaInscripcionTaller = async (emailNegocio, insc, pagoRecibido) =
   });
 };
 
+// ─── Email: el pedido salio (con guia) ─────────────────────
+// pedido: { numero_pedido, transportadora, numero_guia, url_rastreo }
+const enviarPedidoEnviado = async (email, nombre, pedido) => {
+  const enlace = `${BASE_URL}/pedido?numero=${encodeURIComponent(pedido.numero_pedido)}&email=${encodeURIComponent(email)}`;
+  const guiaHtml = pedido.numero_guia ? `
+    <div style="background:#f0f7f0;border:1px solid #2d6a44;border-radius:6px;padding:16px 20px;margin:20px 0;text-align:center">
+      ${pedido.transportadora ? `<p style="margin:0;color:#1a4a2e;font-size:13px">Transportadora</p><p style="margin:2px 0 12px;color:#1a4a2e;font-size:18px"><strong>${esc(pedido.transportadora)}</strong></p>` : ''}
+      <p style="margin:0;color:#1a4a2e;font-size:13px">Número de guía</p>
+      <p style="margin:2px 0 0;color:#1a4a2e;font-size:24px;letter-spacing:1px"><strong>${esc(pedido.numero_guia)}</strong></p>
+    </div>` : '';
+  const rastreoHtml = pedido.url_rastreo
+    ? `<p style="font-size:14px">También puedes rastrearlo directamente en la transportadora: <a href="${esc(pedido.url_rastreo)}" style="color:#1a4a2e">abrir seguimiento</a>.</p>` : '';
+
+  const html = htmlBase(`
+    <h2>¡Tu pedido va en camino! 🚚</h2>
+    <p>Hola <strong>${esc(nombre)}</strong>, tu pedido <strong>${esc(pedido.numero_pedido)}</strong> ya salió de nuestras manos.</p>
+    ${guiaHtml}
+    <a href="${enlace}" class="btn">Ver el estado de mi pedido</a>
+    ${rastreoHtml}
+    <p style="font-size:13px;color:#888">Los tiempos de entrega dependen de la transportadora. Si tienes alguna duda, responde este correo.</p>
+  `);
+
+  await transporter.sendMail({
+    from: `"🌿 Yerbateras" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: `🚚 Tu pedido ${pedido.numero_pedido} va en camino — Yerbateras`,
+    html,
+  });
+};
+
+// ─── Email: pedido entregado ───────────────────────────────
+const enviarPedidoEntregado = async (email, nombre, pedido) => {
+  const html = htmlBase(`
+    <h2>¡Tu pedido llegó! 🌿</h2>
+    <p>Hola <strong>${esc(nombre)}</strong>, marcamos tu pedido <strong>${esc(pedido.numero_pedido)}</strong> como entregado. Esperamos que lo disfrutes.</p>
+    <p>Si algo no llegó como esperabas, responde este correo y lo resolvemos.</p>
+    <a href="${BASE_URL}/tienda" class="btn">Seguir explorando</a>
+  `);
+
+  await transporter.sendMail({
+    from: `"🌿 Yerbateras" <${process.env.EMAIL_USER}>`,
+    to: email,
+    subject: `🌿 Tu pedido ${pedido.numero_pedido} fue entregado — Yerbateras`,
+    html,
+  });
+};
+
 module.exports = {
   enviarEmailVerificacion, enviarConfirmacionPedido, enviarOtpEmail, enviarVerificacionCita,
   enviarCitaConfirmadaCliente, enviarAlertaCitaNegocio, enviarSolicitudCotizacion, enviarPagoCitaConfirmado,
-  enviarInscripcionTaller, enviarAlertaInscripcionTaller,
+  enviarInscripcionTaller, enviarAlertaInscripcionTaller, enviarPedidoEnviado, enviarPedidoEntregado,
 };

@@ -110,7 +110,8 @@ const confirmarPagoPedido = async (tx) => {
     await client.query('BEGIN');
     const pr = await client.query('SELECT * FROM pedidos WHERE wompi_reference = $1 FOR UPDATE', [tx.reference]);
     const pedido = pr.rows[0];
-    if (!pedido || pedido.estado === 'pagado') { await client.query('ROLLBACK'); return; }
+    // Idempotente: si ya se confirmo (aunque el admin lo haya movido a 'preparando', 'enviado'...) no se vuelve a descontar stock
+    if (!pedido || pedido.wompi_transaction_id) { await client.query('ROLLBACK'); return; }
 
     // El monto cobrado debe ser exactamente el total del pedido
     if (Number(tx.amount_in_cents) !== Math.round(Number(pedido.total) * 100)) {
@@ -135,11 +136,12 @@ const confirmarPagoPedido = async (tx) => {
     if (pedido.cupon_id) await client.query('UPDATE cupones SET usos_actuales = usos_actuales + 1 WHERE id = $1', [pedido.cupon_id]);
 
     await client.query(
-      `UPDATE pedidos SET estado = 'pagado', wompi_transaction_id = $1, actualizado_en = NOW(),
+      `UPDATE pedidos SET estado = 'pagado', wompi_transaction_id = $1, actualizado_en = NOW(), archivado = FALSE, archivado_en = NULL,
               notas_admin = CASE WHEN $3 THEN COALESCE(notas_admin || E'\n', '') || 'Revisar: algún producto quedó en 0 al confirmar el pago.' ELSE notas_admin END
        WHERE id = $2`,
       [tx.id, pedido.id, faltante]
     );
+    await client.query("INSERT INTO pedido_historial (pedido_id, estado) VALUES ($1, 'pagado')", [pedido.id]);
     await client.query('COMMIT');
     aviso = { pedido, items };
   } catch (err) {

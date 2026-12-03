@@ -8,19 +8,22 @@ const enlace = 'text-[1.08rem] text-verde-900 hover:text-dorado-600 transition-c
 const colTitulo = 'text-sm uppercase tracking-[0.18em] text-dorado-600 mb-3';
 const itemMenu = 'block py-1 text-[1.05rem] text-verde-800 hover:text-dorado-600 transition-colors';
 
-// Logo de la marca: frontend/public/logo.svg (o logo.png). Aparece solo, siempre acompañado del nombre escrito.
-// Para cambiarlo, reemplaza ese archivo por otro con el mismo nombre. Si ninguno existe, solo se muestra el nombre.
+// Logo de la marca: pon tu archivo en frontend/public/logo.svg (o logo.png) y aparece solo.
+// Mientras no exista, se muestra el nombre escrito.
 const LOGOS = ['/logo.svg', '/logo.png'];
 
 function Logo() {
   const [n, setN] = useState(0);   // qué archivo se está probando; LOGOS.length = ninguno existe
   return (
-    <Link to="/" aria-label="Yerbateras, inicio" className="flex flex-col items-center gap-1 leading-none select-none">
-      {n < LOGOS.length && (
-        <img src={LOGOS[n]} alt="" aria-hidden="true" onError={() => setN(n + 1)} draggable="false"
-          className="h-[46px] xl:h-[56px] w-auto object-contain" />
+    <Link to="/" aria-label="Yerbateras, inicio" className="flex flex-col items-center leading-none select-none">
+      {n < LOGOS.length ? (
+        <img src={LOGOS[n]} alt="Yerbateras" onError={() => setN(n + 1)} className="h-12 w-auto max-w-[220px] object-contain" />
+      ) : (
+        <>
+          <Leaf size={14} className="text-dorado-600 mb-1" strokeWidth={1.6} />
+          <span className="text-[1.55rem] tracking-[0.32em] text-verde-900 pl-[0.32em]">YERBATERAS</span>
+        </>
       )}
-      <span className="text-[1.05rem] xl:text-[1.3rem] tracking-[0.3em] pl-[0.3em] text-verde-900 whitespace-nowrap">YERBATERAS</span>
     </Link>
   );
 }
@@ -58,9 +61,9 @@ export default function Navbar() {
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-crema-200" onMouseLeave={cerrar}>
-      <div className="relative max-w-[1500px] mx-auto h-[84px] xl:h-[100px] px-4 xl:px-10 flex items-center justify-between">
+      <div className="relative max-w-[1500px] mx-auto h-[72px] px-4 xl:px-10 flex items-center justify-between">
         {/* izquierda */}
-        <nav aria-label="Principal" className="hidden xl:flex items-center gap-6 2xl:gap-8 flex-1">
+        <nav aria-label="Principal" className="hidden xl:flex items-center gap-7 flex-1">
           <Simple to="/">Inicio</Simple>
           <Disparador id="tienda">Tienda</Disparador>
           {hayServicios && <Disparador id="servicios">Servicios</Disparador>}

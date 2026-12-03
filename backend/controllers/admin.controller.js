@@ -59,54 +59,7 @@ const getInventario = async (req, res) => {
   }
 };
 
-// ─── PEDIDOS: listar todos ────────────────────────────────
-const getPedidos = async (req, res) => {
-  const { estado, page = 1, limit = 20 } = req.query;
-  const offset = (page - 1) * limit;
-  let where = [];
-  const params = [];
-  if (estado) { params.push(estado); where.push(`p.estado = $${params.length}`); }
-
-  const whereClause = where.length ? 'WHERE ' + where.join(' AND ') : '';
-  try {
-    params.push(limit, offset);
-    const { rows } = await pool.query(
-      `SELECT p.id, p.numero_pedido, p.total, p.estado, p.creado_en,
-              COALESCE(p.nombre_cliente, u.nombre) AS cliente, COALESCE(p.email_cliente, u.email) AS email,
-              COALESCE(p.telefono_cliente, u.telefono) AS telefono, p.direccion_envio, p.ciudad_envio, p.departamento_envio,
-              p.notas_cliente, p.notas_admin
-       FROM pedidos p
-       LEFT JOIN usuarios u ON p.usuario_id = u.id
-       ${whereClause}
-       ORDER BY p.creado_en DESC
-       LIMIT $${params.length - 1} OFFSET $${params.length}`,
-      params
-    );
-    res.json({ ok: true, pedidos: rows });
-  } catch (err) {
-    res.status(500).json({ ok: false, mensaje: 'Error al obtener pedidos' });
-  }
-};
-
-// ─── CAMBIAR estado de pedido ─────────────────────────────
-const cambiarEstadoPedido = async (req, res) => {
-  const { id } = req.params;
-  const { estado, notas_admin } = req.body;
-  const estados = ['pendiente','pagado','preparando','enviado','entregado','cancelado'];
-  if (!estados.includes(estado)) {
-    return res.status(400).json({ ok: false, mensaje: 'Estado inválido' });
-  }
-  try {
-    const { rows } = await pool.query(
-      'UPDATE pedidos SET estado=$1, notas_admin=$2 WHERE id=$3 RETURNING *',
-      [estado, notas_admin || null, id]
-    );
-    if (!rows[0]) return res.status(404).json({ ok: false, mensaje: 'Pedido no encontrado' });
-    res.json({ ok: true, pedido: rows[0] });
-  } catch (err) {
-    res.status(500).json({ ok: false, mensaje: 'Error al actualizar pedido' });
-  }
-};
+// (Pedidos: ver controllers/pedidosAdmin.controller.js)
 
 // ─── CLIENTES: quienes han hecho pedidos (ya no hay cuentas de cliente) ───
 const getUsuarios = async (req, res) => {
@@ -413,7 +366,7 @@ const fijarPromocion = async (req, res) => {
 };
 
 module.exports = {
-  getDashboard, getInventario, getPedidos, cambiarEstadoPedido,
+  getDashboard, getInventario,
   getUsuarios, toggleUsuario, ajustarStock, getConfiguracion, actualizarConfiguracion,
   getCategorias, crearCategoria, actualizarCategoria, eliminarCategoria,
   getLineasCuidado, crearLineaCuidado, actualizarLineaCuidado, eliminarLineaCuidado,

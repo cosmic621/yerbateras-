@@ -5,7 +5,7 @@ const pool = require('./db');
 // Aplica al arrancar las migraciones "seguras" (todo con IF NOT EXISTS / ON CONFLICT DO NOTHING),
 // para que un despliegue nuevo (por ejemplo en Render) no se quede sin las columnas que el codigo espera.
 // Para desactivarlo: AUTO_MIGRAR=false en las variables de entorno.
-const MIGRACIONES = ['mejoras-v6.sql'];
+const MIGRACIONES = ['mejoras-v6.sql', 'mejoras-v7.sql'];
 
 const aplicarMigraciones = async () => {
   if (String(process.env.AUTO_MIGRAR).toLowerCase() === 'false') return;

@@ -1,7 +1,6 @@
 const pool = require('../config/db');
 const { seccionActiva } = require('./sitio.controller');
 
-const { rutaArchivo } = require('../config/upload');
 const COLS = `id, titulo, descripcion, to_char(fecha,'YYYY-MM-DD') AS fecha,
   to_char(hora_inicio,'HH24:MI') AS hora_inicio, to_char(hora_fin,'HH24:MI') AS hora_fin,
   lugar, flyer_url, enlace, activo`;
@@ -61,7 +60,7 @@ exports.crearEvento = async (req, res) => {
   if (!titulo?.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) {
     return res.status(400).json({ ok: false, mensaje: 'Título y fecha (YYYY-MM-DD) son requeridos' });
   }
-  const flyer = rutaArchivo(req.file);
+  const flyer = req.file ? `/uploads/${req.file.filename}` : null;
   try {
     const { rows } = await pool.query(
       `INSERT INTO eventos (titulo, descripcion, fecha, hora_inicio, hora_fin, lugar, flyer_url, enlace, activo)
@@ -79,7 +78,7 @@ exports.crearEvento = async (req, res) => {
 exports.actualizarEvento = async (req, res) => {
   const { id } = req.params;
   const { titulo, descripcion, fecha, hora_inicio, hora_fin, lugar, enlace, activo } = req.body;
-  const flyer = rutaArchivo(req.file);
+  const flyer = req.file ? `/uploads/${req.file.filename}` : null;
   try {
     const { rows } = await pool.query(
       `UPDATE eventos SET

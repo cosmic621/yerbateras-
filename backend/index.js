@@ -22,6 +22,10 @@ const eventosRoutes  = require('./routes/eventos.routes');
 const { aplicarMigraciones } = require('./config/migrar');
 
 const app  = express();
+
+// En produccion (Render, etc.) el servidor esta detras de un proxy: sin esto todos los visitantes parecen tener la misma IP
+// y el limitador de intentos (login de admin, consulta de pedidos) bloquearia a todos a la vez.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 
 // Origenes que pueden usar el API. CLIENT_URL admite varios separados por coma
