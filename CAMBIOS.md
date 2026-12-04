@@ -34,6 +34,17 @@
 - **Detalle completo** de cada pedido: cliente, envío, guía, productos, descuento y total, datos del pago y línea de tiempo de estados.
 - Un pedido archivado vuelve a “Por atender” si se vuelve a poner en proceso o si el pago llega tarde.
 
+**Entrar al panel de administración (“Credenciales inválidas”)**
+- El correo del login ya **no distingue mayúsculas** (los teclados de celular suelen poner la primera en mayúscula).
+- `node scripts/verificar-admin.js correo ["contraseña"]` dice exactamente por qué no entra: la cuenta no existe en esa base de datos,
+  no es administradora, está desactivada o la contraseña no coincide. No muestra ninguna contraseña.
+- **Crear el administrador sin terminal**: en Render pon `ADMIN_EMAIL` y `ADMIN_PASSWORD` (mínimo 10 caracteres), guarda y espera el redespliegue.
+  Si la cuenta no existe se crea; si ya existe no se toca nada (salvo `ADMIN_RESET=true`, que cambia su contraseña). Después **borra `ADMIN_PASSWORD`**.
+
+**Ícono de la pestaña del navegador (favicon)**
+- Antes `index.html` apuntaba a un `favicon.svg` que no existía. Ahora hay un ícono (hoja dorada sobre el verde de la marca) en
+  `frontend/public` (`favicon.svg`, `.png`, `.ico` y `apple-touch-icon.png`). Para cambiarlo por otro, ver `public/LEEME-LOGO.txt`.
+
 **Dominio propio (www.yerbateras.com)**
 - `CLIENT_URL` puede ser una lista (`https://www.yerbateras.com,https://yerbateras.com`): todos se aceptan en el CORS y los enlaces de los
   correos usan el **primero** (se ignora la “/” final). Antes, con una lista los enlaces de los correos salían rotos.

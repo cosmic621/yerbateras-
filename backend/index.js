@@ -20,6 +20,7 @@ const botiquinRoutes = require('./routes/botiquin.routes');
 const talleresRoutes = require('./routes/talleres.routes');
 const eventosRoutes  = require('./routes/eventos.routes');
 const { aplicarMigraciones } = require('./config/migrar');
+const { asegurarAdminInicial } = require('./config/admin-inicial');
 
 const app  = express();
 
@@ -81,7 +82,7 @@ app.use((err, req, res, next) => {
 });
 
 // Primero se aplican las migraciones seguras (columnas nuevas) y luego se atiende el trafico.
-aplicarMigraciones().finally(() =>
+aplicarMigraciones().then(asegurarAdminInicial).catch(() => {}).finally(() =>
   app.listen(PORT, () =>
     console.log(`🌿 Yerbateras API corriendo en http://localhost:${PORT}`)
   )

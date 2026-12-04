@@ -266,7 +266,9 @@ const loginAdmin = async (req, res) => {
     const { rows } = await pool.query(
       `SELECT u.*, r.nombre AS rol FROM usuarios u
        JOIN roles r ON u.rol_id = r.id
-       WHERE u.email = $1 AND u.activo = TRUE`,
+       WHERE LOWER(u.email) = LOWER($1) AND u.activo = TRUE
+       ORDER BY (r.nombre = 'admin') DESC
+       LIMIT 1`,
       [String(email).trim()]
     );
     const usuario = rows[0];

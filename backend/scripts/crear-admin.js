@@ -22,13 +22,17 @@ const pool = require('../config/db');
     const rol = await pool.query("SELECT id FROM roles WHERE nombre = 'admin'");
     if (!rol.rows[0]) { console.error("No existe el rol 'admin'. ¿Corriste sql/schema.sql?"); process.exit(1); }
     const hash = await bcrypt.hash(password, 12);
-    const { rows } = await pool.query(
-      `INSERT INTO usuarios (nombre, email, password_hash, rol_id, verificado, activo, proveedor_auth)
-       VALUES ($1, $2, $3, $4, TRUE, TRUE, 'email')
-       ON CONFLICT (email) DO UPDATE SET password_hash = $3, rol_id = $4, verificado = TRUE, activo = TRUE
-       RETURNING id, email`,
-      [nombre.trim(), email.trim(), hash, rol.rows[0].id]
-    );
+    const correo = email.trim().toLowerCase();
+    // Si ya existe (aunque se haya escrito con otras mayusculas) se actualiza esa misma cuenta
+    const previo = await pool.query('SELECT id FROM usuarios WHERE LOWER(email) = $1 LIMIT 1', [correo]);
+    const { rows } = previo.rows[0]
+      ? await pool.query(
+          `UPDATE usuarios SET email = $1, password_hash = $2, rol_id = $3, verificado = TRUE, activo = TRUE WHERE id = $4 RETURNING id, email`,
+          [correo, hash, rol.rows[0].id, previo.rows[0].id])
+      : await pool.query(
+          `INSERT INTO usuarios (nombre, email, password_hash, rol_id, verificado, activo, proveedor_auth)
+           VALUES ($1, $2, $3, $4, TRUE, TRUE, 'email') RETURNING id, email`,
+          [nombre.trim(), correo, hash, rol.rows[0].id]);
     console.log(`✔ Administrador listo: ${rows[0].email}\n  Entra en /admin con ese correo y tu contraseña.`);
     process.exit(0);
   } catch (err) {

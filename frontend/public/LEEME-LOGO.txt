@@ -1,6 +1,19 @@
+LOGO DEL MENÚ DE LA WEB
 Pon aquí el logo de Yerbateras con uno de estos nombres exactos:
 
   logo.svg   (lo mejor: se ve nítido en cualquier pantalla)
   logo.png   (fondo transparente, mínimo 600 px de ancho)
 
-Aparece solo en el menú de la web. Opcional: favicon.png para el ícono de la pestaña.
+Aparece solo en el menú de la web.
+
+
+ÍCONO DE LA PESTAÑA DEL NAVEGADOR (favicon)
+Ya hay uno puesto (una hoja dorada sobre el verde de la marca). Si prefieres otro, reemplaza estos archivos,
+manteniendo los nombres y con una imagen CUADRADA (el logo ancho con letras no se lee en una pestaña):
+
+  favicon.svg          el que usan Chrome, Edge y Firefox (si lo reemplazas por un PNG, cambia la línea en index.html)
+  favicon.png          64 x 64 px
+  favicon.ico          16, 32 y 48 px (Safari y navegadores antiguos)
+  apple-touch-icon.png 180 x 180 px (al guardar la web en la pantalla de inicio del iPhone)
+
+Después de cambiarlos, el navegador puede tardar en actualizar la pestaña: prueba con Ctrl + F5 o en una ventana de incógnito.
