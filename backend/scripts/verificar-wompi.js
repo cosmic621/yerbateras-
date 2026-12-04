@@ -36,7 +36,7 @@ if (!fallos) {
 }
 
 console.log('\nOtros datos');
-process.env.CLIENT_URL ? ok(`CLIENT_URL = ${process.env.CLIENT_URL}`) : aviso('CLIENT_URL no definida (los enlaces de los correos usarán localhost)');
+process.env.CLIENT_URL ? ok(`CLIENT_URL = ${process.env.CLIENT_URL} (los enlaces de los correos usarán: ${process.env.CLIENT_URL.split(',')[0].trim().replace(/\/+$/, '')})`) : aviso('CLIENT_URL no definida (los enlaces de los correos usarán localhost)');
 process.env.EMAIL_USER && process.env.EMAIL_PASS ? ok('Correo configurado (EMAIL_USER / EMAIL_PASS)') : aviso('Falta EMAIL_USER / EMAIL_PASS: los pagos funcionan, pero no se enviarán los correos de confirmación');
 
 console.log(fallos ? `\n✘ ${fallos} problema(s). Corrígelos en backend/.env y reinicia el backend.\n` : '\n✔ Todo en orden. Recuerda reiniciar el backend si acabas de cambiar el .env.\n');

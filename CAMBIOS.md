@@ -34,6 +34,10 @@
 - **Detalle completo** de cada pedido: cliente, envío, guía, productos, descuento y total, datos del pago y línea de tiempo de estados.
 - Un pedido archivado vuelve a “Por atender” si se vuelve a poner en proceso o si el pago llega tarde.
 
+**Dominio propio (www.yerbateras.com)**
+- `CLIENT_URL` puede ser una lista (`https://www.yerbateras.com,https://yerbateras.com`): todos se aceptan en el CORS y los enlaces de los
+  correos usan el **primero** (se ignora la “/” final). Antes, con una lista los enlaces de los correos salían rotos.
+
 **Correcciones de paso**
 - Pago de Wompi repetido: si Wompi reenviaba el aviso cuando el pedido ya estaba en “Preparando” o “Enviado”, se descontaba el stock otra vez
   y el estado volvía a “Pagado”. Ahora solo se confirma una vez.

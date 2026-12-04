@@ -11,7 +11,9 @@ const transporter = nodemailer.createTransport({
 // Escapa texto del usuario antes de meterlo en un correo HTML
 const esc = (t) => String(t ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
-const BASE_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+// Direccion de la tienda para los enlaces de los correos. CLIENT_URL puede traer varios dominios separados por coma
+// (se usan para el CORS): aqui se toma solo el PRIMERO y se quita la "/" final.
+const BASE_URL = (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, '');
 
 // ─── Template base HTML ────────────────────────────────────
 const htmlBase = (contenido) => `
