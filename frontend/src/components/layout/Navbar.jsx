@@ -9,21 +9,34 @@ const colTitulo = 'text-sm uppercase tracking-[0.18em] text-dorado-600 mb-3';
 const itemMenu = 'block py-1 text-[1.05rem] text-verde-800 hover:text-dorado-600 transition-colors';
 
 // Logo de la marca: pon tu archivo en frontend/public/logo.svg (o logo.png) y aparece solo.
-// Mientras no exista, se muestra el nombre escrito.
+// Mientras no exista, se muestra una hojita con el nombre escrito.
 const LOGOS = ['/logo.svg', '/logo.png'];
 
+// ¿Se escribe "YERBATERAS" debajo del logo?
+//   'auto'    → si el archivo es solo el símbolo (casi cuadrado) se pone el nombre debajo; si ya es el logo completo
+//               con letras (ancho y bajo) se muestra solo la imagen.
+//   'siempre' → siempre el nombre debajo del logo.   'nunca' → nunca.
+const NOMBRE_DEBAJO = 'auto';
+const LOGO_ANCHO_DESDE = 2.2;   // proporción ancho/alto a partir de la cual el logo se considera "completo con letras"
+
 function Logo() {
-  const [n, setN] = useState(0);   // qué archivo se está probando; LOGOS.length = ninguno existe
+  const [n, setN] = useState(0);            // qué archivo se está probando; LOGOS.length = ninguno existe
+  const [proporcion, setProporcion] = useState(null);   // ancho / alto del logo ya dibujado
+  const hayLogo = n < LOGOS.length;
+  const conNombre = !hayLogo || NOMBRE_DEBAJO === 'siempre' || (NOMBRE_DEBAJO === 'auto' && proporcion !== null && proporcion < LOGO_ANCHO_DESDE);
   return (
     <Link to="/" aria-label="Yerbateras, inicio" className="flex flex-col items-center leading-none select-none">
-      {n < LOGOS.length ? (
-        <img src={LOGOS[n]} alt="Yerbateras" onError={() => setN(n + 1)} className="h-12 w-auto max-w-[220px] object-contain" />
+      {hayLogo ? (
+        <img
+          src={LOGOS[n]} alt={conNombre ? '' : 'Yerbateras'}
+          onLoad={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (r.height) setProporcion(r.width / r.height); }}
+          onError={() => setN(n + 1)}
+          className={`w-auto object-contain ${conNombre ? 'h-7 max-w-[72px] mb-1' : 'h-12 max-w-[220px]'}`}
+        />
       ) : (
-        <>
-          <Leaf size={14} className="text-dorado-600 mb-1" strokeWidth={1.6} />
-          <span className="text-[1.55rem] tracking-[0.32em] text-verde-900 pl-[0.32em]">YERBATERAS</span>
-        </>
+        <Leaf size={14} className="text-dorado-600 mb-1" strokeWidth={1.6} />
       )}
+      {conNombre && <span className="text-[1.55rem] tracking-[0.32em] text-verde-900 pl-[0.32em]">YERBATERAS</span>}
     </Link>
   );
 }

@@ -34,6 +34,21 @@
 - **Detalle completo** de cada pedido: cliente, envío, guía, productos, descuento y total, datos del pago y línea de tiempo de estados.
 - Un pedido archivado vuelve a “Por atender” si se vuelve a poner en proceso o si el pago llega tarde.
 
+**Panel de administración en celular**
+- **Menú lateral**: ahora se desliza (antes, en pantallas pequeñas “Cerrar sesión” quedaba fuera de alcance), se cierra al tocar una opción y
+  la barra superior muestra en qué sección estás. El botón de menú es más grande.
+- **Pedidos** se muestra como tarjetas con botones grandes (Despachar, Etiqueta, Ver, Archivar); la barra de acciones de lo seleccionado
+  queda pegada abajo. En computador sigue la tabla.
+- **Tablas del resto del panel** (Productos, Clientes, Inventario, Tipos de preparación, Líneas de cuidado…) pasan a tarjetas en celular
+  en vez de salirse de la pantalla y esconder los botones de editar.
+- Campos y botones más grandes para tocar con el dedo, y sin el “zoom” automático del iPhone al tocar un campo. Las pestañas de Citas se
+  deslizan en una sola fila. Las ventanas de Eventos y Carrusel ya caben en pantallas angostas.
+
+**Logo del menú de la web**
+- Antes, al subir `logo.png` se mostraba solo la imagen y desaparecían las letras. Ahora, si el archivo es **solo el símbolo** (casi cuadrado),
+  se escribe “YERBATERAS” debajo, como antes; si ya es el **logo completo con letras** (ancho), se muestra solo la imagen para no repetir el nombre.
+  Se puede forzar en `Navbar.jsx` con `NOMBRE_DEBAJO = 'siempre'` o `'nunca'`.
+
 **Entrar al panel de administración (“Credenciales inválidas”)**
 - El correo del login ya **no distingue mayúsculas** (los teclados de celular suelen poner la primera en mayúscula).
 - `node scripts/verificar-admin.js correo ["contraseña"]` dice exactamente por qué no entra: la cuenta no existe en esa base de datos,

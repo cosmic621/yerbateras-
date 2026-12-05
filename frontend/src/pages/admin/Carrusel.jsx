@@ -218,11 +218,11 @@ export default function AdminCarrusel() {
         </p>
         <div style={{ display:'grid', gap:12 }}>
           {banners.map(b => (
-            <div key={b.id} style={{ display:'flex', gap:14, alignItems:'center', background:'white', border:'1px solid #ebe7dc', padding:10, opacity: b.activo ? 1 : 0.55 }}>
-              <div style={{ position:'relative', overflow:'hidden', width:150, height:70, background:'#0f3c27', flexShrink:0 }}>
+            <div key={b.id} style={{ display:'flex', gap:14, alignItems:'center', flexWrap:'wrap', background:'white', border:'1px solid #ebe7dc', padding:10, opacity: b.activo ? 1 : 0.55 }}>
+              <div style={{ position:'relative', overflow:'hidden', width:150, height:70, maxWidth:'100%', background:'#0f3c27', flexShrink:0 }}>
                 <ImagenEncuadrada src={b.imagen_url} x={b.pos_x} y={b.pos_y} zoom={b.zoom} ajuste={b.ajuste} />
               </div>
-              <div style={{ flex:1, minWidth:0, fontFamily:'var(--font-marca)', color:'#0f3c27' }}>
+              <div style={{ flex:'1 1 140px', minWidth:0, fontFamily:'var(--font-marca)', color:'#0f3c27' }}>
                 <p style={{ margin:0, fontSize:'1.05rem' }}>{b.titulo || <i style={{ color:'#9dbfa9' }}>Sin título</i>}</p>
                 <p style={{ margin:0, fontSize:'0.85rem', color:'#6c9d83' }}>
                   Orden {b.orden}{b.boton_url ? ` · botón → ${b.boton_url}` : ''} · {b.ajuste === 'completa' ? 'imagen completa' : 'encuadre personalizado'}

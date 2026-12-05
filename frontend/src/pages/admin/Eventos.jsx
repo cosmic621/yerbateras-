@@ -43,7 +43,7 @@ function Modal({ evento, onClose, onSave }) {
         </div>
         <div style={{ padding: '4px 20px 20px' }}>
           <label style={lbl}>Título *</label><input style={inp} value={f.titulo} onChange={e => set('titulo', e.target.value)} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
             <div><label style={lbl}>Fecha *</label><input type="date" style={inp} value={f.fecha} onChange={e => set('fecha', e.target.value)} /></div>
             <div><label style={lbl}>Inicio</label><input type="time" style={inp} value={f.hora_inicio} onChange={e => set('hora_inicio', e.target.value)} /></div>
             <div><label style={lbl}>Fin</label><input type="time" style={inp} value={f.hora_fin} onChange={e => set('hora_fin', e.target.value)} /></div>

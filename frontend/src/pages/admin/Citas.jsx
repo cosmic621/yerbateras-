@@ -581,9 +581,9 @@ export default function AdminCitas() {
         <Calendar size={26} className="text-dorado-500" /> Citas y masajes
       </h1>
 
-      <div className="flex gap-1 mb-6 border-b border-gray-200">
+      <div role="tablist" className="flex gap-1 mb-6 border-b border-gray-200">
         {TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
             className={`font-body text-sm px-4 py-2.5 border-b-2 transition-colors ${tab === t.id ? 'border-dorado-500 text-verde-900 font-semibold' : 'border-transparent text-gray-400'}`}>
             {t.label}
           </button>

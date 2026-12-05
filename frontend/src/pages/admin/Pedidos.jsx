@@ -7,6 +7,7 @@ import api from '../../services/api';
 import Swal from 'sweetalert2';
 import { BADGE, NOMBRE_ESTADO, PAGADOS } from '../../utils/transportadoras';
 import { descargarEtiquetas } from '../../utils/etiquetas';
+import useEsMovil from '../../hooks/useEsMovil';
 
 const S = {
   h1:    { fontFamily:'var(--font-marca)', fontSize:'1.4rem', fontWeight:'bold', color:'#0f3c27', margin:0 },
@@ -25,6 +26,7 @@ const FILTROS = {
 const fechaCorta = (d) => new Date(d).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: '2-digit' });
 
 export default function AdminPedidos() {
+  const movil = useEsMovil();
   const [vista, setVista] = useState('activos');
   const [estado, setEstado] = useState('');
   const [q, setQ] = useState('');
@@ -159,8 +161,8 @@ export default function AdminPedidos() {
             <input type="search" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar pedidos" placeholder="Buscar por N° de pedido, guía, nombre, correo, teléfono o ciudad"
               style={{ ...S.campo, width:'100%', paddingLeft:34, boxSizing:'border-box' }} />
           </div>
-          <label style={{ fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#6c9d83', display:'flex', alignItems:'center', gap:6 }}>Desde <input type="date" value={desde} onChange={filtrar(setDesde)} style={S.campo} /></label>
-          <label style={{ fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#6c9d83', display:'flex', alignItems:'center', gap:6 }}>Hasta <input type="date" value={hasta} onChange={filtrar(setHasta)} style={S.campo} /></label>
+          <label style={{ fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#6c9d83', display:'flex', alignItems:'center', gap:6, flex: movil ? '1 1 140px' : undefined }}>Desde <input type="date" value={desde} onChange={filtrar(setDesde)} style={{ ...S.campo, flex:1, minWidth:0 }} /></label>
+          <label style={{ fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#6c9d83', display:'flex', alignItems:'center', gap:6, flex: movil ? '1 1 140px' : undefined }}>Hasta <input type="date" value={hasta} onChange={filtrar(setHasta)} style={{ ...S.campo, flex:1, minWidth:0 }} /></label>
           {hayFiltros && <button onClick={() => { setQ(''); setBusqueda(''); setEstado(''); setDesde(''); setHasta(''); setPage(1); }} style={{ ...S.mini, borderColor:'#dcd8c9', color:'#6c9d83' }}><X size={12} /> Quitar filtros</button>}
         </div>
         <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginBottom:14 }}>
@@ -173,7 +175,7 @@ export default function AdminPedidos() {
 
         {/* Acciones sobre lo seleccionado */}
         {sel.length > 0 && (
-          <div role="region" aria-label="Acciones para los pedidos seleccionados" style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'center', padding:'10px 14px', background:'#f1f6f2', border:'1px solid #cfe0d4', marginBottom:12 }}>
+          <div role="region" aria-label="Acciones para los pedidos seleccionados" style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'center', padding:'10px 14px', background:'#f1f6f2', border:'1px solid #cfe0d4', marginBottom:12, ...(movil ? { position:'sticky', bottom:8, zIndex:15, boxShadow:'0 4px 18px rgba(0,0,0,.18)' } : {}) }}>
             <b style={{ fontFamily:'var(--font-marca)', fontSize:'0.9rem', color:'#214f39' }}>{sel.length} seleccionado{sel.length === 1 ? '' : 's'}</b>
             <button disabled={ocupado || !conEtiqueta.length} onClick={() => etiquetas(conEtiqueta.map(p => p.id), `etiqueta-${conEtiqueta[0]?.numero_pedido}`)} style={{ ...S.prim, opacity: conEtiqueta.length ? 1 : .5 }}>
               <Printer size={14} /> {ocupado ? 'Generando…' : `Descargar etiquetas (${conEtiqueta.length})`}
@@ -189,6 +191,54 @@ export default function AdminPedidos() {
           </div>
         )}
 
+        {movil ? (
+          /* Celular: una tarjeta por pedido, con los botones grandes */
+          <div aria-busy={cargando} style={{ opacity: cargando ? .6 : 1, transition:'opacity .15s' }}>
+            {pedidos.map((p) => {
+              const b = BADGE[p.estado] || BADGE.pendiente;
+              const marcado = sel.includes(p.id);
+              const pagado = PAGADOS.includes(p.estado);
+              const boton = { ...S.mini, padding:'9px 13px', fontSize:'0.85rem', flex:'1 1 auto', justifyContent:'center' };
+              return (
+                <article key={p.id} style={{ background: marcado ? '#f1f6f2' : 'white', border:'1px solid #ebe7dc', padding:'12px 14px', marginBottom:12 }}>
+                  <div style={{ display:'flex', alignItems:'center', gap:10 }}>
+                    <input type="checkbox" aria-label={`Seleccionar ${p.numero_pedido}`} checked={marcado} onChange={() => alternar(p.id)} />
+                    <button onClick={() => setDetalleId(p.id)} style={{ background:'none', border:'none', padding:0, cursor:'pointer', fontFamily:'monospace', fontWeight:'bold', color:'#2f6549', fontSize:'0.95rem', textDecoration:'underline', minHeight:0 }}>{p.numero_pedido}</button>
+                    <span style={{ marginLeft:'auto', background:b.bg, color:b.color, fontSize:'0.76rem', fontWeight:'bold', padding:'4px 9px', borderRadius:3 }}>{NOMBRE_ESTADO[p.estado] || p.estado}</span>
+                  </div>
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', margin:'8px 0 2px', fontFamily:'var(--font-marca)', color:'#0f3c27' }}>
+                    <span style={{ fontSize:'1.02rem' }}>{p.cliente || '—'}</span>
+                    <b style={{ fontSize:'1.05rem' }}>${Number(p.total).toLocaleString('es-CO')}</b>
+                  </div>
+                  <div style={{ fontFamily:'var(--font-marca)', fontSize:'0.82rem', color:'#6c9d83' }}>
+                    {fechaCorta(p.creado_en)}{p.telefono && <> · <a href={`tel:${p.telefono}`} style={{ color:'#2f6549' }}>{p.telefono}</a></>}
+                  </div>
+                  {p.direccion_envio && <div style={{ fontFamily:'var(--font-marca)', fontSize:'0.85rem', color:'#0f3c27', marginTop:6 }}>{p.direccion_envio}<span style={{ color:'#6c9d83' }}> · {[p.ciudad_envio, p.departamento_envio].filter(Boolean).join(', ')}</span></div>}
+                  {p.notas_cliente && <div style={{ fontFamily:'var(--font-marca)', fontSize:'0.8rem', color:'#99631f', marginTop:3 }}>Nota: {p.notas_cliente}</div>}
+                  {p.resumen_items && <div style={{ fontFamily:'var(--font-marca)', fontSize:'0.82rem', color:'#2f6549', marginTop:6 }}>{p.resumen_items}</div>}
+                  {p.numero_guia && <div style={{ marginTop:6, fontFamily:'var(--font-marca)', fontSize:'0.82rem', color:'#c2410c' }}>🚚 {p.transportadora ? `${p.transportadora} · ` : ''}<b style={{ fontFamily:'monospace' }}>{p.numero_guia}</b></div>}
+                  {p.etiqueta_generada_en && <div style={{ color:'#2f6549', fontSize:'0.75rem', marginTop:4, fontFamily:'var(--font-marca)' }}>✓ etiqueta descargada</div>}
+                  <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginTop:12 }}>
+                    <button onClick={() => setDetalleId(p.id)} style={boton} aria-label={`Ver ${p.numero_pedido}`}><Eye size={14} /> Ver</button>
+                    {pagado && <button onClick={() => etiquetas([p.id], `etiqueta-${p.numero_pedido}`)} disabled={ocupado} style={boton} aria-label={`Etiqueta de ${p.numero_pedido}`}><Printer size={14} /> Etiqueta</button>}
+                    <button onClick={() => setEditando(p)} style={{ ...boton, ...(['pagado', 'preparando'].includes(p.estado) ? { background:'#0f3c27', color:'white', borderColor:'#0f3c27' } : {}) }}
+                      aria-label={`${['pagado', 'preparando'].includes(p.estado) ? 'Despachar' : 'Cambiar estado de'} ${p.numero_pedido}`}><Truck size={14} /> {['pagado', 'preparando'].includes(p.estado) ? 'Despachar' : 'Estado'}</button>
+                    {['entregado', 'cancelado', 'pendiente'].includes(p.estado) && (
+                      <button onClick={() => archivar([p.id], vista === 'activos')} style={{ ...boton, borderColor:'#dcd8c9', color:'#6c9d83' }} aria-label={`${vista === 'activos' ? 'Archivar' : 'Restaurar'} ${p.numero_pedido}`}>
+                        {vista === 'activos' ? <><Archive size={14} /> Archivar</> : <><ArchiveRestore size={14} /> Restaurar</>}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+            {!cargando && pedidos.length === 0 && (
+              <p style={{ fontFamily:'var(--font-marca)', textAlign:'center', color:'#9dbfa9', padding:'2.5rem 1rem' }}>
+                {hayFiltros ? 'No encontramos pedidos con esa búsqueda o filtro.' : vista === 'activos' ? 'No hay pedidos por atender. 🌿' : 'Aún no hay pedidos en el historial.'}
+              </p>
+            )}
+          </div>
+        ) : (
         <div style={{ overflowX:'auto', border:'1px solid #ebe7dc', background:'white', opacity: cargando ? .6 : 1, transition:'opacity .15s' }} aria-busy={cargando}>
           <table style={{ width:'100%', minWidth:1020, borderCollapse:'collapse' }}>
             <thead>
@@ -246,6 +296,7 @@ export default function AdminPedidos() {
             </tbody>
           </table>
         </div>
+        )}
 
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginTop:12, flexWrap:'wrap', gap:8 }}>
           <span style={{ fontFamily:'var(--font-marca)', fontSize:'0.82rem', color:'#6c9d83' }}>{datos.total} pedido{datos.total === 1 ? '' : 's'}</span>
