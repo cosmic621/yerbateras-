@@ -1,19 +1,17 @@
-LOGO DEL MENÚ DE LA WEB
+LOGO DE LA WEB
 Pon aquí el logo de Yerbateras con uno de estos nombres exactos:
 
   logo.svg   (lo mejor: se ve nítido en cualquier pantalla)
   logo.png   (fondo transparente, mínimo 600 px de ancho)
 
-Aparece solo en el menú de la web.
+Ese mismo archivo se usa en DOS lugares, y aparece solo:
+  1. El menú de la web (si es solo el símbolo, se escribe "YERBATERAS" debajo; si ya trae las letras, se deja solo).
+  2. El ícono de la pestaña del navegador (se pone al compilar/desplegar, no hay que tocar nada más).
+
+Si cambias el logo, vuelve a desplegar. El navegador guarda los íconos de pestaña: para verlo de inmediato usa Ctrl + F5
+o una ventana de incógnito (Google tarda unos días en actualizar el ícono en sus resultados).
 
 
-ÍCONO DE LA PESTAÑA DEL NAVEGADOR (favicon)
-Ya hay uno puesto (una hoja dorada sobre el verde de la marca). Si prefieres otro, reemplaza estos archivos,
-manteniendo los nombres y con una imagen CUADRADA (el logo ancho con letras no se lee en una pestaña):
-
-  favicon.svg          el que usan Chrome, Edge y Firefox (si lo reemplazas por un PNG, cambia la línea en index.html)
-  favicon.png          64 x 64 px
-  favicon.ico          16, 32 y 48 px (Safari y navegadores antiguos)
-  apple-touch-icon.png 180 x 180 px (al guardar la web en la pantalla de inicio del iPhone)
-
-Después de cambiarlos, el navegador puede tardar en actualizar la pestaña: prueba con Ctrl + F5 o en una ventana de incógnito.
+ÍCONO POR DEFECTO
+favicon.svg, favicon.png, favicon.ico y apple-touch-icon.png (una hoja dorada sobre el verde de la marca) solo se usan
+si NO hay logo.svg ni logo.png. Si prefieres otro ícono, reemplaza esos archivos con una imagen cuadrada.

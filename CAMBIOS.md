@@ -57,8 +57,9 @@
   Si la cuenta no existe se crea; si ya existe no se toca nada (salvo `ADMIN_RESET=true`, que cambia su contraseña). Después **borra `ADMIN_PASSWORD`**.
 
 **Ícono de la pestaña del navegador (favicon)**
-- Antes `index.html` apuntaba a un `favicon.svg` que no existía. Ahora hay un ícono (hoja dorada sobre el verde de la marca) en
-  `frontend/public` (`favicon.svg`, `.png`, `.ico` y `apple-touch-icon.png`). Para cambiarlo por otro, ver `public/LEEME-LOGO.txt`.
+- La pestaña usa **el mismo logo del menú** (`frontend/public/logo.svg`, o `logo.png` si no hay svg): se pone solo al compilar/desplegar,
+  sin tocar nada más. Si cambias el logo, vuelve a desplegar. Si no hay logo, se usa un ícono por defecto (hoja dorada sobre verde).
+- Antes `index.html` apuntaba a un `favicon.svg` que no existía, y por eso no salía nada. Detalles en `public/LEEME-LOGO.txt`.
 
 **Dominio propio (www.yerbateras.com)**
 - `CLIENT_URL` puede ser una lista (`https://www.yerbateras.com,https://yerbateras.com`): todos se aceptan en el CORS y los enlaces de los
