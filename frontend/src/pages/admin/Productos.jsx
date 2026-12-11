@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Eye, EyeOff, Search, X } from 'lucide-react';
+import { Plus, Pencil, Eye, EyeOff, Search, X, Trash2 } from 'lucide-react';
 import AdminSidebar from '../../components/admin/AdminSidebar';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
@@ -201,6 +201,24 @@ export default function AdminProductos() {
     cargar();
   };
 
+  // Eliminar de verdad (producto o kit). Los pedidos que ya lo incluían conservan su historial.
+  const eliminar = async (p) => {
+    const r = await Swal.fire({
+      icon: 'warning',
+      title: `¿Eliminar ${p.es_kit ? 'el kit' : 'el producto'} “${p.nombre}”?`,
+      html: 'Se borra del sitio y <b>no se puede deshacer</b>. Los pedidos que ya lo incluyen conservan su historial.<br><br>Si solo quieres que no se vea por ahora, mejor usa el <b>ojo</b> para desactivarlo.',
+      showCancelButton: true, confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar', confirmButtonColor: '#b91c1c', focusCancel: true,
+    });
+    if (!r.isConfirmed) return;
+    try {
+      const { data } = await api.delete(`/productos/${p.id}`);
+      Swal.fire({ icon: 'success', title: data.mensaje || 'Eliminado', timer: 1800, showConfirmButton: false, toast: true, position: 'top-end' });
+      cargar();
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'No se pudo eliminar', text: err.response?.data?.mensaje || 'Intenta de nuevo', confirmButtonColor: '#0f3c27' });
+    }
+  };
+
   const filtrados = productos.filter(p => p.nombre.toLowerCase().includes(buscar.toLowerCase()) && (tab === 'todos' || (tab === 'kits' ? p.es_kit : !p.es_kit)));
 
   return (
@@ -269,7 +287,8 @@ export default function AdminProductos() {
                   <td style={S.td}>
                     <div style={{display:'flex', gap:6}}>
                       <button onClick={() => setModal(p)} style={{background:'none', border:'none', cursor:'pointer', color:'#1d4ed8', padding:4}} title="Editar"><Pencil size={15} /></button>
-                      <button onClick={() => toggleActivo(p)} style={{background:'none', border:'none', cursor:'pointer', color: p.activo ? '#2f6549' : '#99631f', padding:4}} title={p.activo ? 'Desactivar (ocultar del sitio)' : 'Activar (mostrar en el sitio)'}>{p.activo ? <Eye size={15} /> : <EyeOff size={15} />}</button>
+                      <button onClick={() => toggleActivo(p)} style={{background:'none', border:'none', cursor:'pointer', color: p.activo ? '#2f6549' : '#99631f', padding:4}} title={p.activo ? 'Desactivar (ocultar del sitio)' : 'Activar (mostrar en el sitio)'} aria-label={p.activo ? `Desactivar ${p.nombre}` : `Activar ${p.nombre}`}>{p.activo ? <Eye size={15} /> : <EyeOff size={15} />}</button>
+                      <button onClick={() => eliminar(p)} style={{background:'none', border:'none', cursor:'pointer', color:'#b91c1c', padding:4}} title={p.es_kit ? 'Eliminar kit' : 'Eliminar producto'} aria-label={`Eliminar ${p.nombre}`}><Trash2 size={15} /></button>
                     </div>
                   </td>
                 </tr>

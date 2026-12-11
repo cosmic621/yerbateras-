@@ -7,6 +7,7 @@ import { cargarWompiScript, abrirCheckoutWompi, cop } from '../utils/wompi';
 import BandaTitulo from '../components/ui/BandaTitulo';
 import { useSite } from '../context/SiteContext';
 import { calcularEnvio } from '../utils/envio';
+import { calcularDescuentoCompra } from '../utils/descuento';
 
 const DEPARTAMENTOS = ['Amazonas','Antioquia','Arauca','Atlántico','Bogotá D.C.','Bolívar','Boyacá','Caldas','Caquetá','Casanare','Cauca','Cesar','Chocó','Córdoba','Cundinamarca','Guainía','Guaviare','Huila','La Guajira','Magdalena','Meta','Nariño','Norte de Santander','Putumayo','Quindío','Risaralda','San Andrés y Providencia','Santander','Sucre','Tolima','Valle del Cauca','Vaupés','Vichada'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,7 +24,7 @@ const inp = 'w-full px-4 py-3 border border-crema-300 bg-white text-lg text-verd
 export default function Checkout() {
   const { items, total, notas, setNotas, limpiar, refrescar } = useCart();
   const navigate = useNavigate();
-  const { envio: reglasEnvio } = useSite();
+  const { envio: reglasEnvio, descuentoCompra } = useSite();
   const [f, setF] = useState({ nombre: '', email: '', telefono: '', direccion: '', ciudad: '', departamento: '' });
   const [errores, setErrores] = useState({});
   const [cupon, setCupon] = useState('');
@@ -39,7 +40,11 @@ export default function Checkout() {
 
   const set = (k, v) => { setF(x => ({ ...x, [k]: v })); setErrores(e => ({ ...e, [k]: '' })); setError(''); };
   const envio = calcularEnvio(reglasEnvio, total).costo;
-  const descuento = cuponOk?.descuento || 0;
+  // El descuento por compra y el cupón no se suman: se aplica el mayor (si empatan, el de la compra)
+  const auto = calcularDescuentoCompra(descuentoCompra, total);
+  const descCupon = cuponOk?.descuento || 0;
+  const cuponGana = descCupon > auto.monto;
+  const descuento = cuponGana ? descCupon : auto.monto;
   const totalFinal = Math.max(total + envio - descuento, 0);
 
   const aplicarCupon = async () => {
@@ -159,7 +164,7 @@ export default function Checkout() {
 
             {cuponOk ? (
               <div className="flex items-center justify-between text-lg text-verde-700 mb-4">
-                <span className="flex items-center gap-2"><Check size={16} /> Cupón {cuponOk.codigo}</span>
+                <span className="flex items-center gap-2"><Check size={16} /> Cupón {cuponOk.codigo}{!cuponGana && auto.monto > 0 && <span className="text-base text-verde-500"> · ya tienes un descuento igual o mayor ({auto.porcentaje}%): no se suman</span>}</span>
                 <button type="button" onClick={() => { setCuponOk(null); setCupon(''); }} aria-label="Quitar cupón"><X size={16} /></button>
               </div>
             ) : (
@@ -177,7 +182,8 @@ export default function Checkout() {
 
             <div className="border-t border-crema-200 pt-4 space-y-1 text-lg text-verde-800">
               <div className="flex justify-between"><span>Subtotal</span><span>{cop(total)}</span></div>
-              {descuento > 0 && <div className="flex justify-between text-verde-600"><span>Descuento</span><span>− {cop(descuento)}</span></div>}
+              {descuento > 0 && <div className="flex justify-between text-verde-600"><span>{cuponGana ? `Descuento (cupón ${cuponOk.codigo})` : `Descuento por tu compra (${auto.porcentaje}%)`}</span><span>− {cop(descuento)}</span></div>}
+              {auto.falta > 0 && !cuponGana && <p className="text-base text-dorado-700">Agrega {cop(auto.falta)} más y llévate {auto.porcentaje}% de descuento.</p>}
               <div className="flex justify-between"><span>Envío</span><span>{envio === 0 ? 'Gratis' : cop(envio)}</span></div>
               <div className="flex justify-between text-2xl text-verde-900 pt-2"><span>Total</span><span>{cop(totalFinal)}</span></div>
             </div>

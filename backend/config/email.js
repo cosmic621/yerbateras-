@@ -86,6 +86,16 @@ const enviarConfirmacionPedido = async (email, nombre, pedido) => {
       <td style="padding:10px;border-bottom:1px solid #eee;text-align:right">$${Number(i.precio_unitario).toLocaleString('es-CO')}</td>
     </tr>`).join('');
 
+  // Descuento y envio: sin estas filas la suma de los productos no coincidiria con el total pagado
+  const fila = (txt, valor, color = '#555') => `
+        <tr><td colspan="2" style="padding:6px 12px;text-align:right;color:${color}">${txt}</td>
+            <td style="padding:6px 12px;text-align:right;color:${color}">${valor}</td></tr>`;
+  const desc = Number(pedido.descuento || 0);
+  const etiquetaDesc = pedido.descuento_auto_pct ? `Descuento por tu compra (${Number(pedido.descuento_auto_pct)}%)` : 'Descuento (cupón)';
+  const filasResumen = (pedido.subtotal != null ? fila('Subtotal:', `$${Number(pedido.subtotal).toLocaleString('es-CO')}`) : '')
+    + (desc > 0 ? fila(`${etiquetaDesc}:`, `− $${desc.toLocaleString('es-CO')}`, '#2d6a44') : '')
+    + (pedido.costo_envio != null ? fila('Envío:', Number(pedido.costo_envio) > 0 ? `$${Number(pedido.costo_envio).toLocaleString('es-CO')}` : 'Gratis') : '');
+
   const html = htmlBase(`
     <h2>¡Pedido confirmado! 🎉</h2>
     <p>Hola <strong>${esc(nombre)}</strong>, recibimos tu pedido y ya está siendo procesado.</p>
@@ -100,7 +110,7 @@ const enviarConfirmacionPedido = async (email, nombre, pedido) => {
         </tr>
       </thead>
       <tbody>${itemsHtml}</tbody>
-      <tfoot>
+      <tfoot>${filasResumen}
         <tr>
           <td colspan="2" style="padding:12px;text-align:right;font-weight:bold">Total:</td>
           <td style="padding:12px;text-align:right;font-weight:bold;color:#1a4a2e;font-size:18px">

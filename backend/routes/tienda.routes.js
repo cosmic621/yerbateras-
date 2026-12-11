@@ -5,8 +5,10 @@ const router = express.Router();
 
 const { listarBanners } = require('../controllers/banners.controller');
 const { obtenerEnvioPublico } = require('../controllers/envio.controller');
+const { obtenerDescuentoPublico } = require('../controllers/descuento.controller');
 router.get('/secciones', obtenerSecciones);
 router.get('/envio', obtenerEnvioPublico);
+router.get('/descuento-compra', obtenerDescuentoPublico);
 router.get('/banners', listarBanners);
 
 router.get('/config', async (req, res) => {

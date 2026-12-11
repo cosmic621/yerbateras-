@@ -1,5 +1,26 @@
 # Cambios de esta versión
 
+## Versión 9 — descuento por compra y eliminar productos / kits
+
+**Para ponerlo en marcha**: `git push` y vuelve a desplegar **backend y frontend**. La migración `backend/sql/mejoras-v8.sql` se aplica sola al arrancar
+(a mano: `psql "$DATABASE_URL" -f backend/sql/mejoras-v8.sql`). No hay variables de entorno ni paquetes nuevos.
+
+**Descuento del 5% por compra** (Admin → Cupones → “Descuento por compra”)
+- Al sumar productos al carrito, la clienta ve el descuento sobre el **total de los productos** (el envío no entra): en el carrito lateral, en el pago,
+  en el correo de confirmación, en el seguimiento del pedido y en el detalle del pedido del admin.
+- **Queda activo desde el despliegue**, en todas las compras, con 5%. Desde la tarjeta se puede **apagar**, **cambiar el porcentaje** o poner una
+  **compra mínima** (p. ej. desde $100.000: el carrito avisa “Agrega $X más y llévate 5% de descuento”).
+- **No se suma con un cupón**: si la clienta escribe un cupón, se aplica el que dé **más** descuento (si empatan, el de la compra y el cupón no se gasta).
+- El servidor calcula y cobra el monto; lo que se ve en pantalla es el mismo cálculo. El “envío gratis desde $X” se sigue comparando con el subtotal **antes** del descuento.
+
+**Eliminar productos y kits** (Admin → Productos y kits)
+- Nuevo botón del bote de basura en cada producto y kit, con aviso de confirmación. **Se borra de verdad** (antes `DELETE /api/productos/:id` solo lo desactivaba
+  y la pantalla ni lo ofrecía). Para ocultarlo sin borrarlo sigue el botón del ojo.
+- Los **pedidos que ya lo incluían conservan su historial** (nombre, precio, cantidad) y los reportes de ventas siguen contándolo. Si había un pedido sin pagar
+  con ese producto, el pago se confirma igual.
+
+**Ajuste en celular**: los botones de solo ícono (editar, ocultar, eliminar) ya miden 40×40 px. Antes un selector confundía `border-width` con un ancho fijo y los dejaba en 23 px.
+
 ## Versión 7 — etiquetas de envío, guía y seguimiento, historial de pedidos
 
 **Para ponerlo en marcha**

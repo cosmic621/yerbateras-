@@ -5,11 +5,13 @@ import { useCart } from '../../context/CartContext';
 import { cop } from '../../utils/wompi';
 import { useSite } from '../../context/SiteContext';
 import { calcularEnvio } from '../../utils/envio';
+import { calcularDescuentoCompra } from '../../utils/descuento';
 
 export default function CartDrawer() {
   const { items, total, abierto, setAbierto, actualizar, eliminar, refrescar } = useCart();
-  const { envio: reglas } = useSite();
+  const { envio: reglas, descuentoCompra } = useSite();
   const envio = calcularEnvio(reglas, total);
+  const desc = calcularDescuentoCompra(descuentoCompra, total);   // % sobre el total de los productos
 
   useEffect(() => { if (abierto) refrescar(); /* precios y stock al día */ // eslint-disable-next-line
   }, [abierto]);
@@ -58,7 +60,16 @@ export default function CartDrawer() {
 
         {items.length > 0 && (
           <div className="border-t border-crema-200 px-6 py-5">
-            <div className="flex justify-between text-xl text-verde-900"><span>Subtotal</span><span>{cop(total)}</span></div>
+            {desc.monto > 0 ? (
+              <>
+                <div className="flex justify-between text-lg text-verde-700"><span>Subtotal</span><span>{cop(total)}</span></div>
+                <div className="flex justify-between text-lg text-verde-600"><span>Descuento por tu compra ({desc.porcentaje}%)</span><span>− {cop(desc.monto)}</span></div>
+                <div className="flex justify-between text-xl text-verde-900 pt-1 mt-1 border-t border-crema-200"><span>Total</span><span>{cop(total - desc.monto)}</span></div>
+              </>
+            ) : (
+              <div className="flex justify-between text-xl text-verde-900"><span>Subtotal</span><span>{cop(total)}</span></div>
+            )}
+            {desc.falta > 0 && <p className="text-base text-dorado-700 mt-1">Agrega {cop(desc.falta)} más y llévate {desc.porcentaje}% de descuento.</p>}
             <p className="text-sm text-verde-600 mt-1 mb-4">
               {envio.gratis ? 'Tu envío es gratis.'
                 : reglas?.gratis_vigente ? `Te faltan ${cop(envio.falta)} para el envío gratis.`

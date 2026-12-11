@@ -2,6 +2,7 @@ const pool = require('../config/db');
 const { enviarConfirmacionPedido } = require('../config/email');
 const { generarReferencia, firmarIntegridad, verificarFirmaEvento, wompiConfigurado } = require('../config/wompi');
 const { leerReglasEnvio, calcularEnvio } = require('../config/envio');
+const { leerDescuentoCompra, calcularDescuentoCompra } = require('../config/descuento');
 const { validarCuponInterno } = require('./cupones.controller');
 const { normalizarItems, cargarLineas } = require('./carrito.controller');
 const { confirmarPagoCita, cancelarPagoCita } = require('./citas.controller');
@@ -49,11 +50,14 @@ const crearPedido = async (req, res) => {
     const subtotal = lineas.reduce((s, l) => s + l.cantidad * l.precio, 0);
     const costo_envio = calcularEnvio(await leerReglasEnvio(client), subtotal).costo;
 
-    let descuento = 0; let cupon_id = null;
+    // Descuento: el automatico por compra y el cupon NO se suman, se aplica el MAYOR de los dos
+    // (si empatan, gana el automatico y el cupon no se gasta).
+    const auto = calcularDescuentoCompra(await leerDescuentoCompra(client), subtotal);
+    let descuento = auto.monto; let cupon_id = null; let descuento_auto_pct = auto.monto > 0 ? auto.porcentaje : null;
     if (codigo_cupon) {
       const r = await validarCuponInterno(codigo_cupon, subtotal);
       if (!r.valido) { await client.query('ROLLBACK'); return res.status(400).json({ ok: false, mensaje: r.mensaje }); }
-      descuento = r.descuento; cupon_id = r.cupon.id;
+      if (r.descuento > auto.monto) { descuento = r.descuento; cupon_id = r.cupon.id; descuento_auto_pct = null; }
     }
 
     const total = Math.max(subtotal + costo_envio - descuento, 0);
@@ -63,11 +67,11 @@ const crearPedido = async (req, res) => {
     const signature = firmarIntegridad(reference, amountInCents, currency);
 
     const pedido = await client.query(
-      `INSERT INTO pedidos (subtotal, descuento, costo_envio, total, metodo_pago, wompi_reference, notas_cliente, numero_pedido, cupon_id,
+      `INSERT INTO pedidos (subtotal, descuento, costo_envio, total, metodo_pago, wompi_reference, notas_cliente, numero_pedido, cupon_id, descuento_auto_pct,
                             nombre_cliente, email_cliente, telefono_cliente, direccion_envio, ciudad_envio, departamento_envio)
-       VALUES ($1,$2,$3,$4,'wompi',$5,$6,'',$7,$8,$9,$10,$11,$12,$13)
+       VALUES ($1,$2,$3,$4,'wompi',$5,$6,'',$7,$8,$9,$10,$11,$12,$13,$14)
        RETURNING id, numero_pedido`,
-      [subtotal, descuento, costo_envio, total, reference, notas_cliente || null, cupon_id, nombre, email, telefono, direccion, ciudad, departamento]
+      [subtotal, descuento, costo_envio, total, reference, notas_cliente || null, cupon_id, descuento_auto_pct, nombre, email, telefono, direccion, ciudad, departamento]
     );
     for (const l of lineas) {
       await client.query(
@@ -91,6 +95,7 @@ const crearPedido = async (req, res) => {
       ok: true, pedido_id: pedido.rows[0].id, numero_pedido: pedido.rows[0].numero_pedido,
       reference, amountInCents, currency, publicKey: process.env.WOMPI_PUBLIC_KEY, signature,
       subtotal, descuento, costo_envio, total,
+      descuento_tipo: descuento > 0 ? (cupon_id ? 'cupon' : 'automatico') : null,
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -154,6 +159,7 @@ const confirmarPagoPedido = async (tx) => {
   if (aviso?.pedido.email_cliente) {
     enviarConfirmacionPedido(aviso.pedido.email_cliente, aviso.pedido.nombre_cliente, {
       numero_pedido: aviso.pedido.numero_pedido, total: aviso.pedido.total, items: aviso.items,
+      subtotal: aviso.pedido.subtotal, descuento: aviso.pedido.descuento, descuento_auto_pct: aviso.pedido.descuento_auto_pct, costo_envio: aviso.pedido.costo_envio,
     }).catch(console.error);
   }
 };

@@ -1,11 +1,77 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, X, Ticket } from 'lucide-react';
+import { Plus, Trash2, X, Ticket, Percent, Save } from 'lucide-react';
 import AdminSidebar from '../../components/admin/AdminSidebar';
 import api from '../../services/api';
 import Swal from 'sweetalert2';
 
 const inputStyle = { width:'100%', padding:'9px 12px', border:'1px solid #dcd8c9', fontFamily:'var(--font-marca)', fontSize:'0.85rem', color:'#0f3c27', background:'#fbfaf6', outline:'none', boxSizing:'border-box' };
 const labelStyle = { display:'block', fontFamily:'var(--font-marca)', fontSize:'0.8rem', fontWeight:'bold', color:'#16422e', marginBottom:5, marginTop:12 };
+
+const copF = (n) => `$${Number(n || 0).toLocaleString('es-CO')}`;
+
+// Descuento automático por compra: un % sobre el total de los productos del carrito (sin el envío).
+// No se suma con un cupón: si el cliente también escribe uno, se aplica el que le dé MÁS descuento.
+function DescuentoCompra() {
+  const [f, setF] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => {
+    api.get('/admin/descuento-compra')
+      .then(r => { const d = r.data.descuento; setF({ activo: d.activo, porcentaje: d.porcentaje, minimo: d.minimo }); })
+      .catch(() => setF(null));
+  }, []);
+  if (!f) return null;
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const pct = Number(f.porcentaje);
+  const min = Number(f.minimo) || 0;
+  const ejemplo = min > 0 ? Math.max(min, 100000) : 100000;
+
+  const guardar = async () => {
+    if (!(pct > 0 && pct <= 90)) return Swal.fire({ icon: 'warning', title: 'Escribe un porcentaje entre 1 y 90', confirmButtonColor: '#0f3c27' });
+    if (f.minimo === '' || !Number.isInteger(min) || min < 0) return Swal.fire({ icon: 'warning', title: 'La compra mínima debe ser un número (0 = todas las compras)', confirmButtonColor: '#0f3c27' });
+    setGuardando(true);
+    try {
+      await api.put('/admin/descuento-compra', { activo: f.activo, porcentaje: pct, minimo: min });
+      Swal.fire({ icon: 'success', title: 'Descuento guardado', timer: 1400, showConfirmButton: false, toast: true, position: 'top-end' });
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Error', text: err.response?.data?.mensaje || 'No se pudo guardar', confirmButtonColor: '#0f3c27' });
+    } finally { setGuardando(false); }
+  };
+
+  const resumen = !f.activo ? 'El descuento por compra está apagado.'
+    : `${pct}% de descuento ${min > 0 ? `en compras desde ${copF(min)}` : 'en todas las compras'}. Ejemplo: una compra de ${copF(ejemplo)} paga ${copF(ejemplo - Math.round(ejemplo * pct / 100))} en productos (más el envío).`;
+
+  return (
+    <section aria-label="Descuento por compra" style={{ background:'white', border:'1px solid #ebe7dc', padding:'18px 20px', marginBottom:24 }}>
+      <div style={{ display:'flex', alignItems:'center', gap:14, flexWrap:'wrap' }}>
+        <button type="button" onClick={() => set('activo', !f.activo)} role="switch" aria-checked={f.activo} aria-label="Descuento por compra"
+          style={{ width:46, height:26, borderRadius:13, border:'none', cursor:'pointer', position:'relative', background: f.activo ? '#2f6549' : '#c9c5b6', transition:'background .2s', flexShrink:0 }}>
+          <span style={{ position:'absolute', top:3, left: f.activo ? 23 : 3, width:20, height:20, borderRadius:'50%', background:'white', transition:'left .2s' }} />
+        </button>
+        <div style={{ flex:1, minWidth:200 }}>
+          <p style={{ margin:0, fontFamily:'var(--font-marca)', fontWeight:'bold', color:'#0f3c27', display:'flex', alignItems:'center', gap:6 }}><Percent size={16} style={{ color:'#c6a15b' }} /> Descuento por compra</p>
+          <p style={{ margin:0, fontFamily:'var(--font-marca)', fontSize:'0.78rem', color:'#6c9d83' }}>Se aplica solo sobre el total de los productos del carrito (sin el envío). No se suma con un cupón: se aplica el que dé más descuento.</p>
+        </div>
+      </div>
+
+      {f.activo && (
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(190px, 1fr))', gap:14, marginTop:6 }}>
+          <div>
+            <label style={labelStyle} htmlFor="dc-pct">Porcentaje de descuento (%)</label>
+            <input id="dc-pct" type="number" min="1" max="90" step="0.5" style={inputStyle} value={f.porcentaje} onChange={e => set('porcentaje', e.target.value)} />
+          </div>
+          <div>
+            <label style={labelStyle} htmlFor="dc-min">Compra mínima (COP)</label>
+            <input id="dc-min" type="number" min="0" step="1000" style={inputStyle} value={f.minimo} onChange={e => set('minimo', e.target.value)} />
+            <p style={{ margin:'4px 0 0', fontFamily:'var(--font-marca)', fontSize:'0.74rem', color:'#6c9d83' }}>0 = en todas las compras</p>
+          </div>
+        </div>
+      )}
+
+      <p style={{ margin:'14px 0 0', padding:'10px 14px', background:'#f1f6f2', border:'1px solid #cfe0d4', fontFamily:'var(--font-marca)', fontSize:'0.88rem', color:'#214f39' }}><b>Así queda:</b> {resumen}</p>
+      <button onClick={guardar} disabled={guardando} className="btn-primary" style={{ marginTop:14 }}><Save size={15} /> {guardando ? 'Guardando...' : 'Guardar descuento'}</button>
+    </section>
+  );
+}
 
 function ModalCupon({ onClose, onSave }) {
   const [form, setForm] = useState({ codigo: '', tipo: 'porcentaje', valor: '', minimo_compra: '', usos_maximos: '', expira_en: '' });
@@ -124,6 +190,8 @@ export default function AdminCupones() {
           <Plus size={16} /> Nuevo cupón
         </button>
       </div>
+
+      <DescuentoCompra />
 
       {cargando ? (
         <p className="text-sm font-body text-gray-400">Cargando...</p>

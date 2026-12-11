@@ -12,6 +12,7 @@ export const SiteProvider = ({ children }) => {
   const [categorias, setCategorias] = useState([]);
   const [lineas, setLineas]         = useState([]);
   const [envio, setEnvio]         = useState(ENVIO_POR_DEFECTO);
+  const [descuentoCompra, setDescuentoCompra] = useState({ activo: false, porcentaje: 0, minimo: 0 });
   const [kitAbierto, setKitAbiertoRaw] = useState(false);
   const [cargado, setCargado]       = useState(false);
 
@@ -21,11 +22,13 @@ export const SiteProvider = ({ children }) => {
       api.get('/productos/categorias'),
       api.get('/productos/lineas-cuidado'),
       api.get('/tienda/envio'),
-    ]).then(([s, c, l, e]) => {
+      api.get('/tienda/descuento-compra'),
+    ]).then(([s, c, l, e, d]) => {
       if (s.status === 'fulfilled') { setSecciones(s.value.data.secciones || {}); setTemporadas(s.value.data.temporadas || []); }
       if (c.status === 'fulfilled') setCategorias(c.value.data.categorias || []);
       if (l.status === 'fulfilled') setLineas(l.value.data.lineas || []);
       if (e.status === 'fulfilled' && e.value.data.envio) setEnvio(e.value.data.envio);
+      if (d.status === 'fulfilled' && d.value.data.descuento) setDescuentoCompra(d.value.data.descuento);
       setCargado(true);
     });
   }, []);
@@ -37,7 +40,7 @@ export const SiteProvider = ({ children }) => {
   const setKitAbierto = (abrir) => setKitAbiertoRaw(Boolean(abrir) && secciones.arma_tu_kit !== false);
 
   return (
-    <SiteContext.Provider value={{ secciones, temporadas, categorias, lineas, envio, activa, cargado, kitAbierto, setKitAbierto }}>
+    <SiteContext.Provider value={{ secciones, temporadas, categorias, lineas, envio, descuentoCompra, activa, cargado, kitAbierto, setKitAbierto }}>
       {children}
     </SiteContext.Provider>
   );

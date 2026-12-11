@@ -13,6 +13,7 @@ const talleresC = require('../controllers/talleres.controller');
 const { upload } = require('../config/upload');
 const bannersC = require('../controllers/banners.controller');
 const envioC = require('../controllers/envio.controller');
+const descuentoC = require('../controllers/descuento.controller');
 const pedidosC = require('../controllers/pedidosAdmin.controller');
 
 const router = express.Router();
@@ -81,6 +82,8 @@ router.put('/banners/:id', upload.single('imagen'), bannersC.actualizarBanner);
 router.delete('/banners/:id', bannersC.eliminarBanner);
 
 // Envíos (envío gratis y costo)
+router.get('/descuento-compra', descuentoC.obtenerDescuentoAdmin);
+router.put('/descuento-compra', descuentoC.guardarDescuentoAdmin);
 router.get('/remitente', envioC.obtenerRemitente);
 router.put('/remitente', envioC.guardarRemitente);
 router.get('/envio', envioC.obtenerEnvioAdmin);

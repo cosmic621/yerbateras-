@@ -125,8 +125,9 @@ button, input, select, textarea { font-family: inherit; }
   .admin-main textarea { font-size: 16px !important; min-height: 42px; }
   .admin-main input[type=checkbox], .admin-main input[type=radio] { width: 20px; height: 20px; flex-shrink: 0; }
   /* Botones: mínimo 40px de alto (menos los interruptores y círculos, que ya tienen su tamaño) */
-  .admin-main button:not([style*="height"]):not([role=switch]) { min-height: 40px; }
-  .admin-main button:not([style*="width"]):not([role=switch]) { min-width: 40px; }   /* botones de solo ícono (editar, ver…) */
+  /* (se excluyen solo los que fijan su propio alto/ancho: p. ej. interruptores y círculos. OJO: "border-width" o "line-height" no cuentan) */
+  .admin-main button:not([style^="height:"]):not([style*="; height:"]):not([role=switch]) { min-height: 40px; }
+  .admin-main button:not([style^="width:"]):not([style*="; width:"]):not([role=switch]) { min-width: 40px; }   /* botones de solo ícono (editar, ver…) */
 
   /* Pestañas: una sola fila que se desliza, en vez de apretarse en 3 líneas */
   .admin-main [role=tablist], .admin-pestanas { display: flex; flex-wrap: nowrap !important; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }

@@ -27,7 +27,7 @@ router.get('/seguimiento', limitarIntentos({ max: 15 }), async (req, res) => {
   if (esPedido && !email) return falla();
 
   try {
-    const cols = `id, numero_pedido, estado, subtotal, descuento, costo_envio, total, creado_en,
+    const cols = `id, numero_pedido, estado, subtotal, descuento, descuento_auto_pct, costo_envio, total, creado_en,
                   nombre_cliente, direccion_envio, ciudad_envio, departamento_envio, email_cliente,
                   transportadora, numero_guia, url_rastreo, enviado_en, entregado_en`;
     const { rows } = esPedido
@@ -64,7 +64,7 @@ router.get('/seguimiento', limitarIntentos({ max: 15 }), async (req, res) => {
       ok: true,
       pedido: {
         acceso: 'completo', ...envio,
-        numero_pedido: p.numero_pedido, subtotal: p.subtotal, descuento: p.descuento, costo_envio: p.costo_envio, total: p.total, creado_en: p.creado_en,
+        numero_pedido: p.numero_pedido, subtotal: p.subtotal, descuento: p.descuento, descuento_auto_pct: p.descuento_auto_pct, costo_envio: p.costo_envio, total: p.total, creado_en: p.creado_en,
         nombre_cliente: p.nombre_cliente, direccion_envio: p.direccion_envio, ciudad_envio: p.ciudad_envio, departamento_envio: p.departamento_envio,
         items: items.rows,
       },

@@ -112,6 +112,9 @@ export default function Seguimiento() {
                     <li key={i} className="flex justify-between py-2 text-lg text-verde-800"><span>{it.nombre} <span className="text-verde-500">× {it.cantidad}</span></span><span>{cop(it.subtotal)}</span></li>
                   ))}
                 </ul>
+                {Number(pedido.descuento) > 0 && (
+                  <div className="flex justify-between text-lg text-verde-600 mt-3"><span>{pedido.descuento_auto_pct ? `Descuento por tu compra (${Number(pedido.descuento_auto_pct)}%)` : 'Descuento (cupón)'}</span><span>− {cop(pedido.descuento)}</span></div>
+                )}
                 <div className="flex justify-between text-2xl text-verde-900 mt-4"><span>Total</span><span>{cop(pedido.total)}</span></div>
                 <p className="text-base text-verde-600 mt-4">Envío a: {pedido.direccion_envio}, {pedido.ciudad_envio}, {pedido.departamento_envio}</p>
               </>

@@ -129,7 +129,7 @@ export default function PedidoDetalle({ id, onClose, onEditar, onArchivar, onCam
                 </table>
                 <div style={{ marginTop:8, fontFamily:'var(--font-marca)', fontSize:'0.9rem', color:'#0f3c27' }}>
                   <div style={{ display:'flex', justifyContent:'space-between' }}><span>Subtotal</span><span>{cop(p.subtotal)}</span></div>
-                  {Number(p.descuento) > 0 && <div style={{ display:'flex', justifyContent:'space-between', color:'#2f6549' }}><span>Descuento{p.cupon_codigo ? ` (${p.cupon_codigo})` : ''}</span><span>−{cop(p.descuento)}</span></div>}
+                  {Number(p.descuento) > 0 && <div style={{ display:'flex', justifyContent:'space-between', color:'#2f6549' }}><span>{p.descuento_auto_pct ? `Descuento por compra (${Number(p.descuento_auto_pct)}%)` : `Descuento${p.cupon_codigo ? ` (cupón ${p.cupon_codigo})` : ''}`}</span><span>−{cop(p.descuento)}</span></div>}
                   <div style={{ display:'flex', justifyContent:'space-between' }}><span>Envío</span><span>{Number(p.costo_envio) > 0 ? cop(p.costo_envio) : 'Gratis'}</span></div>
                   <div style={{ display:'flex', justifyContent:'space-between', fontWeight:'bold', fontSize:'1.05rem', marginTop:4, paddingTop:6, borderTop:'1px solid #ebe7dc' }}><span>Total</span><span>{cop(p.total)}</span></div>
                 </div>

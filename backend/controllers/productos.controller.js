@@ -237,13 +237,29 @@ const actualizarProducto = async (req, res) => {
   }
 };
 
-// ─── ELIMINAR producto (admin, soft delete) ────────────────
+// ─── ELIMINAR producto o kit (admin) ───────────────────────
+// Se borra de verdad. Los pedidos que ya lo incluian NO se pierden: cada linea del pedido guarda su propio nombre,
+// precio y cantidad, asi que solo se suelta el vinculo con el producto. Tampoco hace falta tocar nada mas:
+// lo que depende del producto (lineas de cuidado, botiquin, resenas, carritos, movimientos de inventario) se borra con el.
+// (Para ocultarlo sin borrarlo existe el boton del "ojo": PATCH /api/admin/productos/:id/toggle.)
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const eliminarProducto = async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(400).json({ ok: false, mensaje: 'Producto inválido' });
+  const client = await pool.connect();
   try {
-    await pool.query('UPDATE productos SET activo = FALSE WHERE id = $1', [req.params.id]);
-    res.json({ ok: true, mensaje: 'Producto desactivado' });
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT nombre FROM productos WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!rows[0]) { await client.query('ROLLBACK'); return res.status(404).json({ ok: false, mensaje: 'Producto no encontrado' }); }
+    const liberados = await client.query('UPDATE pedido_items SET producto_id = NULL WHERE producto_id = $1', [req.params.id]);
+    await client.query('DELETE FROM productos WHERE id = $1', [req.params.id]);
+    await client.query('COMMIT');
+    res.json({ ok: true, mensaje: `"${rows[0].nombre}" eliminado`, en_pedidos: liberados.rowCount });
   } catch (err) {
-    res.status(500).json({ ok: false, mensaje: 'Error al eliminar producto' });
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Error eliminarProducto:', err);
+    res.status(500).json({ ok: false, mensaje: 'Error al eliminar el producto' });
+  } finally {
+    client.release();
   }
 };
 
