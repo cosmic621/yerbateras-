@@ -21,6 +21,8 @@ const talleresRoutes = require('./routes/talleres.routes');
 const eventosRoutes  = require('./routes/eventos.routes');
 const { aplicarMigraciones } = require('./config/migrar');
 const { asegurarAdminInicial } = require('./config/admin-inicial');
+const { explicarErrorDB } = require('./config/diagnostico-db');
+const pool = require('./config/db');
 
 const app  = express();
 
@@ -69,6 +71,17 @@ app.get('/health', (req, res) =>
   res.json({ status:'ok', service:'Yerbateras API', ts: new Date() })
 );
 
+// Para comprobar desde el navegador que el servidor SÍ llega a su base de datos: https://TU-BACKEND.onrender.com/health/db
+app.get('/health/db', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, base_de_datos: 'conectada' });
+  } catch (err) {
+    const d = explicarErrorDB(err);
+    res.status(503).json({ ok: false, base_de_datos: 'sin conexión', problema: d.codigo, ayuda: d.texto });
+  }
+});
+
 app.use((err, req, res, next) => {
   // Errores de subida de archivos: mensajes claros en español
   if (err.name === 'MulterError') {
@@ -82,7 +95,7 @@ app.use((err, req, res, next) => {
 });
 
 // Primero se aplican las migraciones seguras (columnas nuevas) y luego se atiende el trafico.
-aplicarMigraciones().then(asegurarAdminInicial).catch(() => {}).finally(() =>
+aplicarMigraciones().then((lista) => (lista ? asegurarAdminInicial() : null)).catch(() => {}).finally(() =>
   app.listen(PORT, () =>
     console.log(`🌿 Yerbateras API corriendo en http://localhost:${PORT}`)
   )

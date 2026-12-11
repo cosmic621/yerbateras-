@@ -1,5 +1,15 @@
 # Cambios de esta versión
 
+## Versión 9.1 — conexión con la base de datos (Render)
+
+**Si en los logs de Render ves `getaddrinfo ENOTFOUND dpg-…`**: el servidor no encuentra su base de datos (no es un problema de las migraciones).
+Abre `https://TU-BACKEND.onrender.com/health/db`: dice si la base está conectada y, si no, qué revisar.
+- Ahora el log explica el problema en español (dirección inexistente, contraseña incorrecta, base que no existe, base apagada…), en vez de repetir
+  “Ejecútalo a mano” por cada migración. El servidor sigue encendido aunque no haya base de datos.
+- **Base vacía**: si apuntas `DATABASE_URL` a una base de datos nueva (p. ej. porque la anterior venció), al arrancar el servidor **crea solo todas las tablas**
+  y aplica las migraciones. Con `ADMIN_EMAIL` y `ADMIN_PASSWORD` también crea al administrador. Solo actúa si no existe la tabla `usuarios`: nunca toca una base con datos.
+- Las consultas ya no se quedan esperando para siempre si la base no responde: fallan a los 10 segundos.
+
 ## Versión 9 — descuento por compra y eliminar productos / kits
 
 **Para ponerlo en marcha**: `git push` y vuelve a desplegar **backend y frontend**. La migración `backend/sql/mejoras-v8.sql` se aplica sola al arrancar
